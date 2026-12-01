@@ -10,6 +10,7 @@
 const fs  = require('fs')
 const vm  = require('vm')
 const path = require('path')
+const { writeAppHubHosts } = require('./generate-app-hub-hosts.cjs')
 
 const candidates = [
   process.env.APPHUB_SRC,
@@ -27,6 +28,7 @@ if (!srcPath) {
   if (fs.existsSync(outPath)) {
     console.warn('app-hub-data.js source not found — using the committed src/renderer/data/app-hub.ts as-is.')
     console.warn('(Set APPHUB_SRC or add ChainLens_Files/app-hub-data.js to regenerate it.)')
+    writeAppHubHosts()
     process.exit(0)
   }
   console.error('Could not find app-hub-data.js, and no generated app-hub.ts exists. Set APPHUB_SRC or place the file at:')
@@ -97,3 +99,4 @@ export default APP_HUB
 fs.writeFileSync(outPath, ts, 'utf-8')
 console.log(`✓ Generated ${outPath}`)
 console.log(`  ${data.apps.length} apps across ${data.totalChains} chains, ${data.categories.length} categories`)
+writeAppHubHosts(data.apps)
