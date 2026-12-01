@@ -16,16 +16,25 @@ describe('agent wallet bundle', () => {
     const { inputs, manifest } = await generateAgentWallet() as { inputs: string[]; manifest: { sources: Record<string, string>; bundleSha256: string } }
     expect(inputs).toContain('src/agent-wallet/main.ts')
     for (const input of inputs) expect(FORBIDDEN.some((re: RegExp) => re.test(input))).toBe(false)
-    // Only these electron-free wallet modules may be shared with the add-on.
-    expect(inputs.filter(i => i.startsWith('src/main/') || i.startsWith('src/shared/'))).toEqual([
-      'src/main/agent-access-core.ts', 'src/main/agent-emogotchi.ts', 'src/main/agent-execution-core.ts', 'src/main/atomic-json-map-file.ts', 'src/shared/agent-execution.ts'])
+    // Fifth target of the wallet core: the chain code is shared, storage and privacy modules are the add-on's own.
+    for (const shared of ['src/main/tx-sender.ts', 'src/main/balance-fetcher.ts', 'src/main/token-fetcher.ts', 'src/main/bitcoin.ts', 'src/main/chain-config.ts',
+      'src/main/agent-native-solana.ts', 'src/main/agent-native-cardano.ts', 'src/main/tron.ts', 'src/main/dogecoin.ts'])
+      expect(inputs).toContain(shared)
+    for (const seam of ['src/agent-wallet/seams/secure-store.ts', 'src/agent-wallet/seams/wallet-core.ts', 'src/agent-wallet/seams/privacy.ts']) expect(inputs).toContain(seam)
+    for (const absent of ['src/main/secure-store.ts', 'src/main/wallet-core.ts', 'src/main/crypto-vault.ts', 'src/main/midnight.ts', 'src/main/monero.ts', 'src/main/zcash.ts', 'src/main/monero-pure.ts'])
+      expect(inputs).not.toContain(absent)
+    expect(inputs.some(i => /node_modules\/(electron|monero-ts|@midnight-ntwrk)\//.test(i))).toBe(false)
+    expect(inputs.some(i => /^src\/(renderer|preload|extension|capacitor|ios)\//.test(i))).toBe(false)
     expect(inputs.some(i => i.startsWith('..'))).toBe(false)
     expect(Object.keys(manifest.sources)).toEqual(inputs)
     expect(manifest.bundleSha256).toMatch(/^[a-f0-9]{64}$/)
-  })
+  }, 60_000)
   it('the forbidden list catches vault, settings and Electron paths', () => {
-    for (const path of ['src/main/secure-store.ts', 'src/main/crypto-vault.ts', 'src/main/chain-config.ts', 'node_modules/electron/index.js', 'src/renderer/App.tsx'])
+    for (const path of ['src/main/secure-store.ts', 'src/main/crypto-vault.ts', 'src/main/wallet-core.ts', 'src/main/midnight.ts', 'src/main/midnight-send.ts', 'src/main/monero-pure.ts',
+      'src/main/zcash.ts', 'node_modules/electron/index.js', 'node_modules/monero-ts/dist/index.js', 'src/renderer/App.tsx', 'src/extension/background.ts'])
       expect(FORBIDDEN.some((re: RegExp) => re.test(path))).toBe(true)
+    // chain-config only has type-only secure-store imports and is safe to bundle.
+    expect(FORBIDDEN.some((re: RegExp) => re.test('src/main/chain-config.ts'))).toBe(false)
   })
   it('runs as a standalone Node process and answers MCP over stdio', async () => {
     const { bundle } = await generateAgentWallet() as { bundle: string }
@@ -38,6 +47,7 @@ describe('agent wallet bundle', () => {
         { jsonrpc: '2.0', method: 'notifications/initialized' },
         { jsonrpc: '2.0', id: 2, method: 'tools/list' },
         { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'agent_wallet_status', arguments: {} } },
+        { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'agent_wallet_send', arguments: { requestId: 'r', chain: 'solana', to: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', amount: '1' } } },
       ].map(l => JSON.stringify(l)).join('\n') + '\n'
       const { code, stdout, stderr } = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
         const proc = spawn(process.execPath, [file, '--data-dir', data], { stdio: 'pipe' })
@@ -48,12 +58,15 @@ describe('agent wallet bundle', () => {
       })
       expect(code).toBe(0)
       const replies = stdout.trim().split('\n').map(l => JSON.parse(l))
-      expect(replies.map(r => r.id)).toEqual([1, 2, 3])
+      expect(replies.map(r => r.id)).toEqual([1, 2, 3, 4])
       expect(replies[1].result.tools).toHaveLength(8)
-      expect(JSON.parse(replies[2].result.content[0].text)).toMatchObject({ exists: false, signing: 'unavailable' })
+      expect(JSON.parse(replies[2].result.content[0].text)).toMatchObject({ exists: false, environment: 'mainnet', signing: 'unavailable' })
+      expect(JSON.parse(replies[3].result.content[0].text)).toMatchObject({ exists: false })
+      expect(replies[1].result.tools.map((t: { name: string }) => t.name)).toContain('agent_wallet_send')
+      expect(stderr).not.toMatch(/Dynamic require|is not defined|Error/)
       expect(JSON.parse(stderr.trim().split('\n')[0])).toMatchObject({ agentWallet: 'page', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]{48}\/$/) })
       expect(existsSync(data)).toBe(true)
       expect(existsSync(join(data, 'key.enc'))).toBe(false)
     } finally { rmSync(dir, { recursive: true, force: true }) }
-  }, 30_000)
+  }, 60_000)
 })

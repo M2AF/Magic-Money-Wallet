@@ -1,40 +1,39 @@
 /**
- * Wires the vault, payout engine and Sepolia RPC into the agent-facing
- * WalletAccess and the owner-only controls used by the page.
+ * Wires the vault, send engine, chain adapters and read fetchers into the
+ * agent-facing WalletAccess and the owner-only controls used by the page.
  *
  * Owner controls are never reachable over MCP. Every change except Stop needs
  * the owner passphrase.
  */
-import { createPublicClient, fallback, http } from 'viem'
-import { sepolia } from 'viem/chains'
 import { agentArgs } from '../main/agent-access-core'
 import type { WalletAccess } from './core'
-import { PayoutEngine, initialState, type Rpc } from './payout'
+import { AGENT_CHAINS, ownAddress } from './chains'
+import { SendEngine, initialState, unresolved, type Adapters } from './engine'
+import { chainAdapters } from './adapters'
+import { readHoldings, type Fetchers, type Holdings } from './reads'
 import { AgentWalletVault } from './vault'
-
-/** Same public Sepolia endpoints as the wallet's TESTNET_PUBLIC_RPCS (src/main/chain-config.ts). */
-export const SEPOLIA_RPCS = ['https://ethereum-sepolia-rpc.publicnode.com', 'https://rpc.sepolia.org']
-export function sepoliaRpc(urls: string[] = SEPOLIA_RPCS): Rpc {
-  return createPublicClient({ chain: sepolia, transport: fallback(urls.map(u => http(u, { timeout: 10_000, retryCount: 0 }))) }) as unknown as Rpc
-}
 
 export interface OwnerControls {
   view(): Record<string, unknown>
-  balance(): Promise<string>
+  holdings(): Promise<Holdings>
   setup(body: unknown): Promise<{ address: string }>
-  configure(body: unknown): Promise<Record<string, unknown>>
+  payouts(body: unknown): Promise<Record<string, unknown>>
   stop(): void
   resume(body: unknown): Promise<void>
   reveal(body: unknown): Promise<{ seed: string }>
+  resolve(body: unknown): Promise<Record<string, unknown>>
 }
 
+const HOLDINGS_TTL = 20_000
+
 export class AgentWalletRuntime {
-  readonly engine: PayoutEngine
+  readonly engine: SendEngine
   private error: string | null = null
   private opening: Promise<void> | null = null
+  private cache: { at: number; value: Promise<Holdings> } | null = null
 
-  constructor(readonly vault: AgentWalletVault, rpc: () => Rpc, now: () => number = Date.now) {
-    this.engine = new PayoutEngine(vault, rpc, now)
+  constructor(readonly vault: AgentWalletVault, adapters: Adapters = chainAdapters(), private fetchers?: Fetchers, private now: () => number = Date.now) {
+    this.engine = new SendEngine(vault, adapters, now)
   }
 
   /** Open an existing wallet once. Any failure leaves signing disabled with a clear reason. */
@@ -50,18 +49,31 @@ export class AgentWalletRuntime {
     if (this.error) throw new Error(this.error)
     if (!this.vault.isOpen()) throw new Error('Agent wallet is still opening. Retry shortly.')
   }
+  private addressMap(): Record<string, string> {
+    const a = this.vault.addresses()
+    return Object.fromEntries(AGENT_CHAINS.map(c => [c.id, ownAddress(a, c.family)]))
+  }
+  /** Shared, short-lived cache so the page and the agent do not hammer the providers. */
+  private holdings(): Promise<Holdings> {
+    this.ready()
+    if (!this.cache || this.now() - this.cache.at > HOLDINGS_TTL) {
+      const value = readHoldings(this.vault.addresses(), this.fetchers, this.now)
+      this.cache = { at: this.now(), value }
+      value.catch(() => { this.cache = null })
+    }
+    return this.cache.value
+  }
 
   access(): WalletAccess {
     return {
       exists: () => this.vault.exists(),
       openError: () => this.error ?? (this.vault.exists() && !this.vault.isOpen() ? 'Agent wallet is still opening. Retry shortly.' : null),
-      address: () => { this.ready(); return this.vault.address() },
+      addresses: () => { this.ready(); return this.addressMap() },
       stopped: () => { this.ready(); return this.engine.stopped() },
-      config: () => { this.ready(); return this.engine.snapshot().config },
-      remaining: () => { this.ready(); return this.engine.remaining() },
-      balance: async () => { this.ready(); return this.engine.balance() },
-      history: () => { this.ready(); return this.engine.snapshot().transactions },
-      payout: async args => { this.ready(); return this.engine.payout(args) },
+      settings: () => { this.ready(); const c = this.engine.snapshot().config; return { payouts: c.payouts, stoppedReason: c.stoppedReason } },
+      holdings: () => this.holdings(),
+      history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy } },
+      send: async args => { this.ready(); const tx = await this.engine.send(args); this.cache = null; return tx },
       action: async args => { this.ready(); return this.engine.action(args) },
     }
   }
@@ -74,10 +86,13 @@ export class AgentWalletRuntime {
         if (!this.vault.exists()) return { exists: false }
         if (this.error || !this.vault.isOpen()) return { exists: true, error: this.error ?? 'Opening…' }
         const s = this.engine.snapshot()
-        return { exists: true, address: this.vault.address(), config: s.config, remaining: this.engine.remaining(), stopped: this.engine.stopped(),
-          payouts: s.transactions.slice(-20).reverse().map(t => ({ requestId: t.requestId, to: t.to, valueRaw: t.valueRaw, state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt })) }
+        return { exists: true, address: this.vault.address(), addresses: this.addressMap(), chains: AGENT_CHAINS.map(c => ({ id: c.id, name: c.name, symbol: c.symbol, path: c.path })),
+          payouts: s.config.payouts, stopped: this.engine.stopped(), stoppedReason: s.config.stoppedReason,
+          sends: s.transactions.slice(-30).reverse().map(t => ({ requestId: t.requestId, chain: t.chain, to: t.to, amountRaw: t.amountRaw, decimals: t.decimals, symbol: t.symbol,
+            state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt, unresolved: unresolved(t) })),
+          legacy: s.legacy.length }
       },
-      balance: async () => { this.ready(); return this.engine.balance() },
+      holdings: () => this.holdings(),
       setup: async raw => {
         const { passphrase } = body(raw, ['passphrase'])
         if (this.vault.exists()) throw new Error('An agent wallet already exists.')
@@ -85,12 +100,11 @@ export class AgentWalletRuntime {
         this.engine.load(); this.error = null
         return changed({ address })
       },
-      configure: async raw => {
-        const input = body(raw, ['passphrase', 'payouts', 'perSend', 'daily', 'total', 'maxFee'])
+      payouts: async raw => {
+        const input = body(raw, ['passphrase', 'payouts'])
         this.ready()
         await this.vault.verifyOwner(input.passphrase)
-        const config = this.engine.configure({ payouts: input.payouts, perSend: input.perSend, daily: input.daily, total: input.total, maxFee: input.maxFee })
-        return changed({ config })
+        return changed({ payouts: this.engine.setPayouts(input.payouts) })
       },
       // Stop needs no passphrase: stopping must never be slower than the agent.
       stop: () => { this.ready(); this.engine.stop(); onChange() },
@@ -105,6 +119,12 @@ export class AgentWalletRuntime {
         this.ready()
         await this.vault.verifyOwner(passphrase)
         return { seed: await this.vault.revealSeed() }
+      },
+      resolve: async raw => {
+        const input = body(raw, ['passphrase', 'requestId'])
+        this.ready()
+        await this.vault.verifyOwner(input.passphrase)
+        return changed({ send: this.engine.resolve(input.requestId) })
       },
     }
   }

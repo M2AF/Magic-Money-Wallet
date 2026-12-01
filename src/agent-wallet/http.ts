@@ -5,9 +5,9 @@
  *
  * GET  {token}/            page
  * GET  {token}/state       status, recent tool events, owner view
- * GET  {token}/balance     agent wallet balance (RPC)
+ * GET  {token}/holdings    balances and tokens on every agent chain
  * GET  {token}/events      SSE display events
- * POST {token}/owner/{setup|configure|stop|resume|reveal}
+ * POST {token}/owner/{setup|payouts|stop|resume|reveal|resolve}
  *      Same-origin JSON only (Origin must equal this page's origin), 8KB max.
  *      Every action except stop requires the owner passphrase.
  */
@@ -21,7 +21,7 @@ import { parseTheme, renderPage } from './page'
 export interface PageServer { url: string; port: number; close(): Promise<void> }
 const MAX_STREAMS = 4
 const MAX_BODY = 8192
-const OWNER_ACTIONS = ['setup', 'configure', 'stop', 'resume', 'reveal'] as const
+const OWNER_ACTIONS = ['setup', 'payouts', 'stop', 'resume', 'reveal', 'resolve'] as const
 
 export async function startPageServer(service: AgentWalletService, options: { port?: number; token?: string; owner?: OwnerControls } = {}): Promise<PageServer> {
   const token = options.token ?? randomBytes(24).toString('hex')
@@ -66,7 +66,8 @@ export async function startPageServer(service: AgentWalletService, options: { po
       if (origin !== `http://127.0.0.1:${port}` || !/^application\/json\b/.test(req.headers['content-type'] ?? '')) return deny(res, 403)
       void readBody(req).then(async body => {
         const result = action === 'setup' ? await owner.setup(body)
-          : action === 'configure' ? await owner.configure(body)
+          : action === 'payouts' ? await owner.payouts(body)
+          : action === 'resolve' ? await owner.resolve(body)
           : action === 'resume' ? await owner.resume(body)
           : action === 'reveal' ? await owner.reveal(body)
           : owner.stop()
@@ -86,9 +87,9 @@ export async function startPageServer(service: AgentWalletService, options: { po
       return res.end(renderPage(nonce, parseTheme(url.searchParams), !!owner))
     }
     if (rest === 'state') return json(res, 200, { status: service.status(), recent: service.recent(), owner: owner?.view() ?? null })
-    if (rest === 'balance') {
+    if (rest === 'holdings') {
       if (!owner) return deny(res, 404)
-      void owner.balance().then(raw => json(res, 200, { ok: true, raw }), () => json(res, 200, { ok: false, error: 'Balance unavailable right now.' }))
+      void owner.holdings().then(value => json(res, 200, { ok: true, ...value }), () => json(res, 200, { ok: false, error: 'Balances unavailable right now.' }))
       return
     }
     if (rest === 'events') {

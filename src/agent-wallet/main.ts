@@ -14,7 +14,7 @@ import { createMcpHandler, serveStdio } from './mcp'
 import { startPageServer, type PageServer } from './http'
 import { createDpapiSealer } from './dpapi'
 import { AgentWalletVault } from './vault'
-import { AgentWalletRuntime, sepoliaRpc } from './runtime'
+import { AgentWalletRuntime } from './runtime'
 import { acquireLock } from './lock'
 
 export interface CliOptions { dataDir: string; page: boolean }
@@ -34,12 +34,12 @@ export function parseArgs(argv: string[]): CliOptions {
 export async function run(argv: string[]): Promise<void> {
   const options = parseArgs(argv)
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 })
-  // One service per folder, so two processes can never keep separate payout journals.
+  // One service per folder, so two processes can never keep separate send journals.
   const release = acquireLock(options.dataDir)
   process.once('exit', release)
   // The key lives only in this add-on's data folder, sealed with Windows DPAPI.
-  const rpc = sepoliaRpc()
-  const runtime = new AgentWalletRuntime(new AgentWalletVault(options.dataDir, createDpapiSealer()), () => rpc)
+  // Chains are mainnet, through the wallet core with the agent store's fixed config.
+  const runtime = new AgentWalletRuntime(new AgentWalletVault(options.dataDir, createDpapiSealer()))
   void runtime.open() // a failure leaves signing disabled with a reason in agent_wallet_status
   const service = new AgentWalletService(runtime.access())
   let page: PageServer | null = null

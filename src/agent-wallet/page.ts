@@ -2,12 +2,13 @@
  * The add-on page shown in Nebula's Agent Wallet tab.
  *
  * Two kinds of UI:
- *  - Display: status, balance, limits, payouts and an activity feed. Live tool
- *    events move the agent cursor to the matching control. Events are never
- *    turned into clicks; the agent acts only through its MCP tools.
- *  - Owner controls (the human): create the wallet, set limits and payout
- *    addresses, Stop/Resume, back up the seed. Everything except Stop needs
- *    the owner passphrase, checked by the service.
+ *  - Display: status, every chain's address and balance, tokens, sends and an
+ *    activity feed. Live tool events move the agent cursor to the matching
+ *    control. Events are never turned into clicks; the agent acts only through
+ *    its MCP tools.
+ *  - Owner controls (the human): create the wallet, payout shortcuts,
+ *    Stop/Resume, seed backup, clearing an uncertain send. Everything except
+ *    Stop needs the owner passphrase, checked by the service.
  * All dynamic text is set with textContent.
  */
 export interface PageTheme { bg?: string; fg?: string; accent?: string; muted?: string }
@@ -34,7 +35,7 @@ export function renderPage(nonce: string, theme: PageTheme, ownerControls = true
 :root{${overrides}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
 header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:18px;margin:0}h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;transition:box-shadow .2s,border-color .2s}
@@ -42,85 +43,101 @@ section.wide{grid-column:1/-1}
 .pill{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12px}
 .pill.stopped{color:var(--danger);border-color:var(--danger)}
 .muted{color:var(--muted)}.err{color:var(--danger)}.ok{color:var(--ok)}
+a{color:var(--accent)}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
 button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{border-color:var(--danger);color:var(--danger)}
 button:disabled{cursor:not-allowed;opacity:.55}
-input{font:inherit;width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg)}
+input,select{font:inherit;width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg)}
+select{background:var(--bg)}
 label{display:block;margin:6px 0;color:var(--muted);font-size:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere}
-ol{margin:0;padding:0;list-style:none;max-height:240px;overflow:auto}li{margin:2px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tbl td,.tbl th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{color:var(--muted);font-weight:500;font-size:12px;border-top:0}.tbl .num{text-align:right;white-space:nowrap}
+.scroll{overflow:auto;max-height:440px}
+.payrow{display:grid;grid-template-columns:140px 1fr 2fr;gap:6px;margin:4px 0}
 .seed{padding:8px;border:1px dashed var(--danger);border-radius:6px;margin-top:8px}
 .active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 [hidden]{display:none!important}
 #cursor{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:10;opacity:0;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .2s}
 #cursor svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
 #cursor span{position:absolute;left:20px;top:16px;white-space:nowrap;background:var(--accent);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px}
+@media (max-width:560px){main{padding:12px 16px}.payrow{grid-template-columns:1fr}.tbl .addr{max-width:120px}.tbl .path{display:none}}
 </style></head>
 <body>
 <div id="cursor" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="var(--accent)" stroke="#fff" stroke-width="1.5"/></svg><span id="cursor-label"></span></div>
 <main>
-  <header><h1>Agent Wallet</h1><span class="pill" id="mode">Sepolia testnet</span></header>
+  <header><h1>Agent Wallet</h1><span class="pill" id="mode">Mainnet</span></header>
 
   <section data-target="status" aria-labelledby="h-status"><h2 id="h-status">Status</h2>
     <p id="status-text" class="muted">Loading…</p>
-    <dl id="addr-row" hidden><dt>Address</dt><dd id="address" class="mono" data-target="addresses"></dd></dl>
-  </section>
-
-  <section id="setup" hidden aria-labelledby="h-setup"><h2 id="h-setup">Create the agent wallet</h2>
-    <p class="muted">Creates a new wallet with its own seed, separate from your Magic Money wallets. The seed is protected by Windows for this user account. Your passphrase is needed to change limits, resume after Stop and back up the seed.</p>
-    <label>Owner passphrase (12+ characters)<input id="setup-pass" type="password" autocomplete="new-password"></label>
-    <label>Repeat passphrase<input id="setup-pass2" type="password" autocomplete="new-password"></label>
-    <div class="row"><button class="primary" id="setup-btn" type="button">Create agent wallet</button></div>
-    <p id="setup-msg" role="status"></p>
-  </section>
-
-  <section data-target="balances" aria-labelledby="h-bal"><h2 id="h-bal">Balance</h2>
-    <p id="balance" class="muted">No agent wallet yet.</p>
-    <p class="muted" id="fund-hint" hidden>To fund it, send Sepolia ETH from your own wallet to the address above, with your normal approval there.</p>
-  </section>
-
-  <section data-target="swap-panel" aria-labelledby="h-swap"><h2 id="h-swap">Trade</h2>
-    <p class="muted">The agent pays out through its own tool, within your limits. These buttons only show where it is acting.</p>
-    <div class="row"><button type="button" disabled data-target="swap-button" title="Swaps arrive in a later version">Swap</button>
-    <button type="button" disabled data-target="payout-button" title="Display only: the agent pays out through its tool">Pay out</button></div>
-  </section>
-
-  <section data-target="limits" aria-labelledby="h-lim"><h2 id="h-lim">Limits</h2>
-    <dl id="limits-view"><dt>Per payout</dt><dd>Not set</dd></dl>
-    <p class="muted" id="limits-note">Proposed defaults: 10% of funded value per trade, 30% per day, stop at 20% loss. Payouts only to your own addresses.</p>
-    <details id="limits-edit" hidden><summary>Edit limits and payout addresses</summary>
-      <p class="muted">Amounts are Sepolia ETH and include the maximum network fee.</p>
-      <div class="grid2"><label>Payout 1 label<input id="p1-label" value="My wallet"></label><label>Payout 1 address<input id="p1-addr" placeholder="0x…" class="mono"></label>
-      <label>Payout 2 label (optional)<input id="p2-label"></label><label>Payout 2 address<input id="p2-addr" placeholder="0x…" class="mono"></label></div>
-      <div class="grid2"><label>Per payout<input id="l-per" inputmode="decimal" value="0.01"></label><label>Per day<input id="l-day" inputmode="decimal" value="0.03"></label>
-      <label>Total<input id="l-total" inputmode="decimal" value="0.1"></label><label>Max fee per payout<input id="l-fee" inputmode="decimal" value="0.001"></label></div>
-      <label>Owner passphrase<input id="l-pass" type="password" autocomplete="current-password"></label>
-      <div class="row"><button class="primary" id="limits-btn" type="button">Save limits</button></div>
-      <p id="limits-msg" role="status"></p>
-    </details>
+    <p class="muted">Real funds on mainnet. The agent signs its own sends with no per-send approval and no spending caps. Stop is the limit, so fund it only with what you are willing to let it spend.</p>
   </section>
 
   <section data-target="stop" aria-labelledby="h-stop"><h2 id="h-stop">Stop</h2>
-    <p class="muted" id="stop-text">Stop blocks all agent signing at once, even mid-payout, and stays on after restarts.</p>
+    <p class="muted">Stop blocks every signature on every chain at once, even mid-send, and stays on after restarts.</p>
     <div class="row"><button class="danger" id="stop-btn" type="button" disabled>Stop agent wallet</button></div>
     <div id="resume" hidden><label>Owner passphrase to resume<input id="resume-pass" type="password" autocomplete="current-password"></label>
       <div class="row"><button id="resume-btn" type="button">Resume</button></div></div>
     <p id="stop-msg" role="status"></p>
   </section>
 
+  <section id="setup" hidden aria-labelledby="h-setup"><h2 id="h-setup">Create the agent wallet</h2>
+    <p class="muted">Creates a new wallet with its own seed, separate from your Magic Money wallets. The seed is protected by Windows for this user account. Your passphrase is needed for payout shortcuts, resuming after Stop and backing up the seed.</p>
+    <label>Owner passphrase (12+ characters)<input id="setup-pass" type="password" autocomplete="new-password"></label>
+    <label>Repeat passphrase<input id="setup-pass2" type="password" autocomplete="new-password"></label>
+    <div class="row"><button class="primary" id="setup-btn" type="button">Create agent wallet</button></div>
+    <p id="setup-msg" role="status"></p>
+  </section>
+
+  <section class="wide" data-target="balances" aria-labelledby="h-bal"><h2 id="h-bal">Chains</h2>
+    <p id="bal-msg" class="muted">No agent wallet yet.</p>
+    <div class="scroll" data-target="addresses"><table class="tbl" id="chains" hidden><thead><tr><th>Chain</th><th>Address</th><th class="num">Balance</th><th class="path">Sends</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" id="fund-hint" hidden>To fund it, send from your own wallet to the address for that chain, with your normal approval there.</p>
+  </section>
+
+  <section class="wide" aria-labelledby="h-tok"><h2 id="h-tok">Tokens</h2>
+    <p class="muted">Names and symbols come from the chain and may be fake. Likely spam is marked.</p>
+    <div class="scroll"><table class="tbl" id="tokens" hidden><thead><tr><th>Chain</th><th>Token</th><th class="num">Amount</th><th>Contract</th></tr></thead><tbody></tbody></table></div>
+    <p id="tokens-empty" class="muted">No tokens found.</p>
+  </section>
+
+  <section data-target="swap-panel" aria-labelledby="h-swap"><h2 id="h-swap">Trade</h2>
+    <p class="muted">The agent sends through its own tool. These buttons only show where it is acting.</p>
+    <div class="row"><button type="button" disabled data-target="swap-button" title="Swaps arrive in a later version">Swap</button>
+    <button type="button" disabled data-target="send-button" title="Display only: the agent sends through its tool">Send</button></div>
+  </section>
+
+  <section data-target="settings" aria-labelledby="h-set"><h2 id="h-set">Payout shortcuts</h2>
+    <p class="muted">Your own addresses, so you can ask the agent to pay you. A convenience, not a restriction.</p>
+    <dl id="payouts-view"></dl>
+    <details id="payouts-edit" hidden><summary>Edit payout shortcuts</summary>
+      <div id="pay-rows"></div>
+      <label>Owner passphrase<input id="p-pass" type="password" autocomplete="current-password"></label>
+      <div class="row"><button class="primary" id="payouts-btn" type="button">Save shortcuts</button></div>
+      <p id="payouts-msg" role="status"></p>
+    </details>
+  </section>
+
   <section id="backup" hidden aria-labelledby="h-backup"><h2 id="h-backup">Back up the seed</h2>
-    <p class="muted">Write the 24 words down offline. Anyone with them controls this wallet. They are separate from your Magic Money seed.</p>
+    <p class="muted">Write the 24 words down offline. Anyone with them controls this wallet on every chain. They are separate from your Magic Money seed and can be imported into Magic Money to inspect it.</p>
     <label>Owner passphrase<input id="reveal-pass" type="password" autocomplete="current-password"></label>
     <div class="row"><button id="reveal-btn" type="button">Show seed</button><button id="hide-btn" type="button" hidden>Hide</button></div>
     <p id="seed" class="seed mono" hidden></p><p id="reveal-msg" role="status"></p>
   </section>
 
-  <section class="wide" aria-labelledby="h-pay"><h2 id="h-pay">Payouts</h2>
-    <ol id="payouts"></ol><p id="payouts-empty" class="muted">No payouts yet.</p></section>
+  <section class="wide" data-target="sends" aria-labelledby="h-sends"><h2 id="h-sends">Sends</h2>
+    <ol id="sends"></ol><p id="sends-empty" class="muted">No sends yet.</p>
+    <details id="resolve-edit" hidden><summary>Clear an uncertain send</summary>
+      <p class="muted">Only after you checked the chain and the send is not there. This unblocks further sends on that chain. Nothing is retried.</p>
+      <label>requestId<input id="r-id" class="mono"></label><label>Owner passphrase<input id="r-pass" type="password" autocomplete="current-password"></label>
+      <div class="row"><button id="resolve-btn" type="button">Mark as not sent</button></div><p id="resolve-msg" role="status"></p>
+    </details>
+  </section>
 
   <section class="wide" data-target="activity" aria-labelledby="h-act"><h2 id="h-act">Agent activity</h2>
     <ol id="activity" aria-live="polite"></ol><p id="activity-empty" class="muted">No tool calls yet.</p></section>
@@ -130,8 +147,8 @@ ol{margin:0;padding:0;list-style:none;max-height:240px;overflow:auto}li{margin:2
   var OWNER=${ownerControls ? 'true' : 'false'};
   function $(id){return document.getElementById(id)}
   var cursor=$('cursor'),label=$('cursor-label'),list=$('activity'),empty=$('activity-empty');
-  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_limits:'limits',agent_wallet_payout:'payout',agent_wallet_action:'payout status'};
-  var current=null;
+  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_action:'send status'};
+  var current=null, chains=[], balances={}, lastState=null, lastPayouts=null;
   function place(){ if(!current) return; var r=current.getBoundingClientRect();
     cursor.style.transform='translate('+Math.round(r.left+Math.min(Math.max(r.width-30,0),48))+'px,'+Math.round(r.top+14)+'px)'; }
   function point(target,tool){
@@ -142,65 +159,100 @@ ol{margin:0;padding:0;list-style:none;max-height:240px;overflow:auto}li{margin:2
     var f=document.activeElement; if(!(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) el.scrollIntoView({block:'nearest',behavior:'smooth'});
     place(); cursor.style.opacity='1'; label.textContent=names[tool]||'tool';
   }
-  // The cursor is fixed-position: follow the target while a smooth scroll or resize moves it.
   window.addEventListener('scroll',place,{passive:true}); window.addEventListener('resize',place);
   function add(e){
     var li=document.createElement('li');
     li.textContent=new Date(e.at).toLocaleTimeString()+' · '+(names[e.tool]||'tool')+' · '+(e.type==='tool-start'?'started':e.outcome);
     list.appendChild(li); empty.hidden=true; while(list.children.length>50) list.removeChild(list.firstChild); list.scrollTop=list.scrollHeight;
   }
-  function eth(raw){ try{ var s=String(raw).padStart(19,'0'); var w=s.slice(0,-18).replace(/^0+(?=\\d)/,''), f=s.slice(-18).replace(/0+$/,''); return w+(f?'.'+f:'') }catch(_){ return '?' } }
+  function units(raw,dec){ var s=String(raw); if(!/^[0-9]+$/.test(s)||!(dec>=0)) return '?'; while(s.length<dec+1) s='0'+s;
+    var w=s.slice(0,s.length-dec).replace(/^0+(?=[0-9])/,''), f=dec?s.slice(s.length-dec).replace(/0+$/,''):''; return w+(f?'.'+f:'') }
   function say(id,text,bad){ var el=$(id); el.textContent=text||''; el.className=bad?'err':'ok'; }
   function post(action,body){
     return fetch('owner/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
       .then(function(r){return r.json()}).then(function(j){ if(!j.ok) throw new Error(j.error||'Failed.'); return j.result });
   }
-  function dd(dl,k,v){ var t=document.createElement('dt'); t.textContent=k; var d=document.createElement('dd'); d.textContent=v; dl.appendChild(t); dl.appendChild(d); }
+  function cell(tr,text,cls){ var td=document.createElement('td'); td.textContent=text; if(cls) td.className=cls; tr.appendChild(td); return td }
+  function dd(dl,k,v){ var t=document.createElement('dt'); t.textContent=k; var d=document.createElement('dd'); d.textContent=v; d.className='mono'; dl.appendChild(t); dl.appendChild(d); }
+  function link(url){ if(typeof url!=='string'||!/^https:\\/\\/[a-z0-9.-]+\\/[^\\s"'<>]*$/i.test(url)) return null;
+    var a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent=' view'; return a }
+  function renderChains(o){
+    var t=$('chains'), body=t.querySelector('tbody'); body.textContent='';
+    if(!o.addresses){ t.hidden=true; return } t.hidden=false;
+    chains.forEach(function(c){ var tr=document.createElement('tr'); cell(tr,c.name); cell(tr,o.addresses[c.id]||'','mono addr');
+      var b=balances[c.id]; cell(tr,b?(b.amount!==null?b.amount+' '+c.symbol:'unavailable'):'…','num');
+      cell(tr,c.path==='strict'?'verified path':c.path==='one-step'?'core path':'read only','muted path'); body.appendChild(tr) });
+  }
+  var KINDS=[['ethereum','EVM chains'],['solana','Solana'],['cardano','Cardano'],['bitcoin','Bitcoin'],['tron','Tron'],['dogecoin','Dogecoin']];
+  function payRows(payouts){
+    var box=$('pay-rows'); box.textContent='';
+    for(var i=0;i<4;i++){ var p=payouts[i]||{}; var row=document.createElement('div'); row.className='payrow';
+      var sel=document.createElement('select'); sel.setAttribute('aria-label','Chain '+(i+1));
+      KINDS.forEach(function(o){ var op=document.createElement('option'); op.value=o[0]; op.textContent=o[1]; sel.appendChild(op) });
+      sel.value=p.family&&p.family!=='evm'?p.family:'ethereum';
+      var lb=document.createElement('input'); lb.placeholder='Label'; lb.value=p.label||''; lb.setAttribute('aria-label','Label '+(i+1));
+      var ad=document.createElement('input'); ad.placeholder='Address'; ad.className='mono'; ad.value=p.address||''; ad.setAttribute('aria-label','Address '+(i+1));
+      row.appendChild(sel); row.appendChild(lb); row.appendChild(ad); box.appendChild(row) }
+  }
   function render(s){
     var st=s.status||{}, o=s.owner||{};
-    $('status-text').textContent=!st.exists?'No agent wallet yet.':st.signing==='payouts-within-limits'?'Ready. The agent can pay out to your addresses within your limits.'
-      :st.signing==='stopped'?'Stopped. No signing until you resume.':st.signing==='not-configured'?'Created. Set limits and payout addresses before the agent can pay out.':(st.message||'Unavailable.');
-    $('mode').textContent=st.stopped?'Stopped':'Sepolia testnet'; $('mode').className='pill'+(st.stopped?' stopped':'');
+    chains=o.chains||[];
+    $('status-text').textContent=!st.exists?'No agent wallet yet.':st.signing==='active'?'Active on mainnet. The agent can send from its own wallet on every chain listed below.'
+      :st.signing==='stopped'?'Stopped. No signing on any chain until you resume.':(st.message||'Unavailable.');
+    $('mode').textContent=st.stopped?'Stopped':'Mainnet'; $('mode').className='pill'+(st.stopped?' stopped':'');
     $('setup').hidden=!OWNER||!!st.exists;
-    $('addr-row').hidden=!o.address; $('address').textContent=o.address||'';
-    $('fund-hint').hidden=!o.address; $('backup').hidden=!OWNER||!o.address; $('limits-edit').hidden=!OWNER||!o.address;
+    $('fund-hint').hidden=!o.address; $('backup').hidden=!OWNER||!o.address; $('payouts-edit').hidden=!OWNER||!o.address; $('resolve-edit').hidden=!OWNER||!o.address;
     $('stop-btn').disabled=!OWNER||!o.address||!!o.stopped; $('resume').hidden=!OWNER||!o.stopped;
-    var lv=$('limits-view'); lv.textContent='';
-    if(o.config&&o.config.configured){ var c=o.config;
-      dd(lv,'Per payout',eth(c.perSendRaw)+' ETH'); dd(lv,'Per day',eth(c.dailyRaw)+' ETH (left '+eth(o.remaining.dailyRaw)+')');
-      dd(lv,'Total',eth(c.totalRaw)+' ETH (left '+eth(o.remaining.totalRaw)+')'); dd(lv,'Max fee',eth(c.maxFeeRaw)+' ETH');
-      c.payouts.forEach(function(p){ dd(lv,p.id+' · '+p.label,p.address) }); $('limits-note').hidden=true;
-    } else { dd(lv,'Per payout','Not set'); $('limits-note').hidden=false; }
-    var pl=$('payouts'); pl.textContent='';
-    (o.payouts||[]).forEach(function(p){ var li=document.createElement('li');
-      li.textContent=new Date(p.createdAt).toLocaleString()+' · '+eth(p.valueRaw)+' ETH → '+p.to+' · '+p.state+(p.error?' · '+p.error:'');
-      if(p.explorerUrl&&/^https:\\/\\/sepolia\\.etherscan\\.io\\/tx\\/0x[0-9a-fA-F]{64}$/.test(p.explorerUrl)){ var a=document.createElement('a'); a.href=p.explorerUrl; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent=' view'; li.appendChild(a); }
-      pl.appendChild(li); });
-    $('payouts-empty').hidden=!!(o.payouts&&o.payouts.length);
+    if(!o.address) $('bal-msg').textContent=st.exists?(o.error||'Opening…'):'No agent wallet yet.';
+    renderChains(o);
+    var pv=$('payouts-view'); pv.textContent='';
+    (o.payouts||[]).forEach(function(p){ dd(pv,p.id+' · '+p.label+' ('+p.family+')',p.address) });
+    if(!(o.payouts&&o.payouts.length)) dd(pv,'None set','');
+    var key=JSON.stringify(o.payouts||[]); if(key!==lastPayouts&&!$('payouts-edit').open){ lastPayouts=key; payRows(o.payouts||[]) }
+    var sl=$('sends'); sl.textContent='';
+    (o.sends||[]).forEach(function(p){ var li=document.createElement('li');
+      li.textContent=new Date(p.createdAt).toLocaleString()+' · '+p.chain+' · '+units(p.amountRaw,p.decimals)+' '+p.symbol+' → '+p.to+' · '+p.state+' · '+p.requestId+(p.error?' · '+p.error:'');
+      if(p.unresolved) li.className='err';
+      var a=link(p.explorerUrl); if(a) li.appendChild(a); sl.appendChild(li); });
+    $('sends-empty').hidden=!!(o.sends&&o.sends.length);
   }
-  function refresh(){ return fetch('state').then(function(r){return r.json()}).then(function(s){ render(s);
-      if(s.owner&&s.owner.address) fetch('balance').then(function(r){return r.json()}).then(function(b){ $('balance').textContent=b.ok?eth(b.raw)+' Sepolia ETH':b.error; $('balance').className=b.ok?'':'muted'; });
+  function renderHoldings(h){
+    if(!h.ok){ $('bal-msg').textContent=h.error||'Balances unavailable right now.'; return }
+    balances={}; (h.balances||[]).forEach(function(b){ balances[b.chain]=b });
+    $('bal-msg').textContent='Updated '+new Date(h.fetchedAt).toLocaleTimeString()+'. An unavailable balance is not a zero balance.';
+    var t=$('tokens'), body=t.querySelector('tbody'); body.textContent='';
+    (h.tokens||[]).forEach(function(k){ var tr=document.createElement('tr'); cell(tr,k.chain); cell(tr,k.symbol+(k.suspectedSpam?' (likely spam)':''),k.suspectedSpam?'err':'');
+      cell(tr,k.amount,'num'); cell(tr,k.asset,'mono addr'); body.appendChild(tr) });
+    t.hidden=!(h.tokens&&h.tokens.length); $('tokens-empty').hidden=!t.hidden;
+  }
+  function refresh(withHoldings){ return fetch('state').then(function(r){return r.json()}).then(function(s){ lastState=s; render(s);
+      if(withHoldings&&s.owner&&s.owner.address){ $('bal-msg').textContent='Loading balances…';
+        fetch('holdings').then(function(r){return r.json()}).then(function(h){ renderHoldings(h); render(lastState) }).catch(function(){ $('bal-msg').textContent='Balances unavailable right now.' }) }
       return s; })
     .catch(function(){ $('status-text').textContent='Service unavailable.' }); }
-  refresh().then(function(s){ ((s&&s.recent)||[]).forEach(add) });
+  refresh(true).then(function(s){ ((s&&s.recent)||[]).forEach(add) });
   var es=new EventSource('events'); es.onmessage=function(m){ try{ var e=JSON.parse(m.data);
-    if(e.type==='state'){ refresh(); return }
+    if(e.type==='state'){ refresh(false); return }
     if(typeof e.tool!=='string'||typeof e.target!=='string') return; add(e);
-    if(e.type==='tool-start') point(e.target,e.tool); else { refresh(); setTimeout(function(){var a=document.querySelector('.active'); if(a) a.classList.remove('active')},900); }
+    if(e.type==='tool-start') point(e.target,e.tool);
+    else { refresh(e.tool==='agent_wallet_send'||e.tool==='agent_wallet_balances'); setTimeout(function(){var a=document.querySelector('.active'); if(a) a.classList.remove('active')},900); }
   }catch(_){} };
   if(!OWNER) return;
   $('setup-btn').onclick=function(){ var p=$('setup-pass').value;
     if(p!==$('setup-pass2').value){ say('setup-msg','Passphrases do not match.',true); return }
     this.disabled=true; say('setup-msg','Creating…');
-    var b=this; post('setup',{passphrase:p}).then(function(){ $('setup-pass').value=''; $('setup-pass2').value=''; say('setup-msg','Created. Back up the seed next.'); refresh() })
+    var b=this; post('setup',{passphrase:p}).then(function(){ $('setup-pass').value=''; $('setup-pass2').value=''; say('setup-msg','Created. Back up the seed next.'); refresh(true) })
       .catch(function(e){ say('setup-msg',e.message,true) }).then(function(){ b.disabled=false }); };
-  $('limits-btn').onclick=function(){ var payouts=[];
-    [['p1-label','p1-addr'],['p2-label','p2-addr']].forEach(function(k){ var a=$(k[1]).value.trim(); if(a) payouts.push({label:$(k[0]).value.trim(),address:a}) });
-    var b=this; b.disabled=true; say('limits-msg','Checking…');
-    post('configure',{passphrase:$('l-pass').value,payouts:payouts,perSend:$('l-per').value.trim(),daily:$('l-day').value.trim(),total:$('l-total').value.trim(),maxFee:$('l-fee').value.trim()})
-      .then(function(){ $('l-pass').value=''; say('limits-msg','Saved.'); refresh() }).catch(function(e){ say('limits-msg',e.message,true) }).then(function(){ b.disabled=false }); };
-  $('stop-btn').onclick=function(){ post('stop').then(function(){ say('stop-msg','Stopped.'); refresh() }).catch(function(e){ say('stop-msg',e.message,true) }) };
-  $('resume-btn').onclick=function(){ post('resume',{passphrase:$('resume-pass').value}).then(function(){ $('resume-pass').value=''; say('stop-msg','Resumed.'); refresh() }).catch(function(e){ say('stop-msg',e.message,true) }) };
+  $('payouts-btn').onclick=function(){ var payouts=[];
+    $('pay-rows').querySelectorAll('.payrow').forEach(function(r){ var f=r.querySelectorAll('select,input'); var a=f[2].value.trim(); if(a) payouts.push({chain:f[0].value,label:f[1].value.trim(),address:a}) });
+    var b=this; b.disabled=true; say('payouts-msg','Checking…');
+    post('payouts',{passphrase:$('p-pass').value,payouts:payouts})
+      .then(function(){ $('p-pass').value=''; say('payouts-msg','Saved.'); lastPayouts=null; $('payouts-edit').open=false; refresh(false) })
+      .catch(function(e){ say('payouts-msg',e.message,true) }).then(function(){ b.disabled=false }); };
+  $('stop-btn').onclick=function(){ post('stop').then(function(){ say('stop-msg','Stopped.'); refresh(false) }).catch(function(e){ say('stop-msg',e.message,true) }) };
+  $('resume-btn').onclick=function(){ post('resume',{passphrase:$('resume-pass').value}).then(function(){ $('resume-pass').value=''; say('stop-msg','Resumed.'); refresh(false) }).catch(function(e){ say('stop-msg',e.message,true) }) };
+  $('resolve-btn').onclick=function(){ post('resolve',{passphrase:$('r-pass').value,requestId:$('r-id').value.trim()})
+    .then(function(){ $('r-pass').value=''; $('r-id').value=''; say('resolve-msg','Marked as not sent.'); refresh(false) }).catch(function(e){ say('resolve-msg',e.message,true) }) };
   var hideTimer=null;
   function hideSeed(){ $('seed').textContent=''; $('seed').hidden=true; $('hide-btn').hidden=true; if(hideTimer) clearTimeout(hideTimer) }
   $('hide-btn').onclick=hideSeed;
