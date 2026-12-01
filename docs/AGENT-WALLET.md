@@ -9,7 +9,9 @@ install the add-on until the owner generates the signing key and pins its
 public key. Phase 2 is testnet only and has had no external security review.
 
 **Revision 4 (owner decisions, 2026-12-01) supersedes the rules below where they
-conflict.** Read this section first.
+conflict.** Read this section first. Revision 4 phase 1 (mainnet sends on all
+non-privacy chains, no caps) is implemented but has had no live send; see
+"Phases".
 
 ## Revision 4: a fully usable agent wallet
 
@@ -73,6 +75,68 @@ Signing paths, strongest first:
    sends on all of them (the five above on the strict path), Stop across all
    chains, journal, tools `agent_wallet_send` / status / history, page updated.
    Remove the caps and payout allowlist; keep payout addresses as shortcuts.
+
+   **Delivered 2026-12-01 (add-on 0.4.0, branch `claude/agent-wallet-nebula`):**
+   - **Fifth target.** `scripts/build-agent-wallet.mjs` routes the core's
+     `secure-store`, `wallet-core`, `midnight`, `monero`, `monero-pure` and
+     `zcash` imports to `src/agent-wallet/seams/` (`AGENT_SEAMS`, any
+     importer). The agent store has a frozen mainnet config (Worker
+     `api.magicmoney.dev`, no user keys, no testnet, privacy or custom chains)
+     and in-memory read caches; `loadMnemonic` always throws. The only path from
+     the sealed seed to a signer is `vault.withSeed()`. The build fails if the
+     real `secure-store`, `crypto-vault`, `wallet-core`, any Midnight, Monero or
+     Zcash module, Electron or a UI target is bundled; `chain-config.ts` is now
+     allowed. A `createRequire` banner fixes CJS dependencies, and deprecation
+     warnings are silenced so the page-URL line stays first on stderr.
+   - **Chains** (`chains.ts`): 19 EVM chains (every `tx-sender` entry), Solana,
+     Cardano, Bitcoin, Tron, Dogecoin and Polkadot (read only: the core has no
+     Polkadot sender). Addresses use the desktop paths (account 1);
+     `seams.test.ts` compares every address and signing key with the real
+     `wallet-core` for three public test mnemonics.
+   - **Reads** (`reads.ts`): `fetchAllBalances` + `fetchAllTokens` with the
+     agent config. Token text goes through `cleanText()` (bidi and control
+     characters stripped, then `agentText()`); privacy-chain rows are dropped;
+     an unavailable balance is reported as unavailable, never zero.
+   - **Sends** (`engine.ts`), no caps, Stop only. Strict path: Ethereum and
+     Monad, native and ERC-20 (`adapters/evm.ts`, from the revision 3 payout
+     code, broadcast once to the primary node with no retry); Solana SOL and
+     Cardano ADA through `agent-native-solana/cardano.ts` with the agent seed;
+     Bitcoin P2WPKH from the native SegWit address only, through the
+     `bitcoin.ts` helpers (now exported: `esploraGet`, `fetchBitcoinUtxos`,
+     `feePerVByte`). The same signed bytes go to each Esplora host until one
+     accepts, which cannot pay twice. One-step path: the other 17 EVM chains
+     (native and ERC-20), Solana SPL tokens, Tron TRX and Dogecoin DOGE, each
+     after a read-only fee/balance check. Once the core's send function
+     starts, any error is recorded as `unknown`.
+   - **Safety:** requestId idempotency; one unresolved send per chain blocks the
+     next (strict: signing, submitted or unknown; one-step: signing or
+     unknown). Only the owner can clear an `unknown` record (page, passphrase).
+     Stop is checked in memory before unsealing, after signing and before
+     broadcast, and inside the Solana/Cardano adapters. Revision 3 state
+     migrates: payout addresses become EVM shortcuts, caps are dropped, Sepolia
+     records are kept read-only (`legacy`).
+   - **Tools:** `agent_wallet_send` replaces `agent_wallet_payout`
+     ({requestId, chain, to | payoutId, amount, asset?});
+     `agent_wallet_limits` is renamed **`agent_wallet_settings`** (payout
+     shortcuts, stopped). `status`, `addresses`, `balances`, `history`, `quote`
+     (still unavailable) and `action` keep their names.
+   - **Page:** every chain's address, balance and send path; tokens with spam
+     flags; payout shortcuts per chain family; Stop/Resume; seed backup;
+     a sends list with "Clear an uncertain send". The caps form is gone.
+     Checked at 1280px and 375px, light and dark, with no horizontal overflow
+     and no console errors (in-process page server with fake chain I/O).
+
+   **Not verified in Phase 1:** no transaction was broadcast to any live
+   network, and no real funds were used. Strict paths were verified only by
+   offline signing against intercepted RPCs with a public test mnemonic.
+   One-step paths (17 EVM chains, SPL tokens, Tron, Dogecoin) were never
+   exercised, even offline; they are the core's own send functions.
+   Not checked live: balance and token reads through the Worker, real DPAPI
+   with the new code, and Nebula installing 0.4.0 (it needs a new signed
+   release). Cardano native tokens, Tron TRC-20 and Bitcoin token sends are
+   not supported. Every chain's send path needs a small real-funds test before
+   the owner funds the wallet (`docs/RELEASE-QA.md` style). No external
+   security review.
 2. **Swaps** through the wallet's own swap routes (`swap-proxy`,
    `swap-executor`, swap safety checks), exact approvals only.
 3. **dApps in Nebula's browser:** inject the agent wallet's providers
