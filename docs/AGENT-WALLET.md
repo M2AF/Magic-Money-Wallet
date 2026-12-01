@@ -236,6 +236,21 @@ Signing paths, strongest first:
    and broadcasts inside that one call. Each swap route needs a small
    real-funds test before the owner relies on it. No external security
    review.
+
+   **Dogecoin send receipts (2026-12-01, after Phase 2):** Dogecoin sends now
+   have a read-only receipt check (`dogecoinReceipt` in
+   `src/agent-wallet/adapters/native.ts`), so `agent_wallet_action` can move a
+   submitted DOGE send to `confirmed`. It reads the transaction from the same
+   keyless BlockCypher API the core sends through and confirms only when the
+   transaction is in a block, is not a double spend, every input is the
+   agent's address, the recipient got exactly the recorded amount and every
+   other output is change to the agent; anything else, or a failed read, stays
+   unknown. `finalized` is reported at 6 confirmations (a convention).
+   Verified offline and with one live read of a public transaction; never
+   with an agent send. This clears the code side of QA row O03
+   (`docs/AGENT-WALLET-QA.md` on `codex/agent-wallet-qa`). Tron sends still
+   have no receipt check (owner decision: not needed), so QA row O02 stays
+   blocked.
 3. **dApps in Nebula's browser:** inject the agent wallet's providers
    (EIP-1193/EIP-6963, Solana wallet standard, CIP-30) into Nebula's built-in
    browser, reusing the desktop wallet's dApp injection. Requests go to the
