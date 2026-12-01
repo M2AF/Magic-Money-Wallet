@@ -201,3 +201,18 @@
 ### 2026-12-01T04:15-04:00 · codex · note · 57208c6 (codex/agent-dapp-trust) dirty 8
 - Prompt B isolated branch codex/agent-dapp-trust: pure dappTrust classifier and frozen generated429hosts from432AppHub apps; malformed plooshy-island website excluded. Exact host or dot-subdomain only, explicit HTTPS/443, unsafe/lookalike/userinfo/IP/local/trailing-dot/malformed input fails closed. Node addon never imports renderer.
 - Local CI=1 npm.cmd run verify:ci exits0: all5TypeScript targets;207unit files3075passed5skipped including93new tests; fresh desktop/extension/injection builds;111Playwright passed1skipped workers1; critical audit0critical6high6moderate. Evidence .local-artifacts/dapp-trust/verify-ci.log and verify-ci.exitcode.37generated tracked screenshots archived/restored. GitHub CI pending unpushed changes; no push/merge or real-funds action. Authoritative source scoped lease dapp-trust is released after commit.
+
+### 2026-12-01T15:28-04:00 · claude · claim · f9c1cad (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-phase2-swaps: Agent wallet rev4 phase 2: swaps via core routes, exact approvals
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:28-04:00
+
+### 2026-12-01T18:55-04:00 · claude · checkpoint · 2907bdd (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-phase2-swaps
+- verified: 2907bdd (claude/agent-wallet-nebula) dirty 3 | 2907bdd local: npm run typecheck exit0; npm test 212 files 3265 pass 5 skip; build:agent-wallet + check:agent-wallet ok; real bundle stdio tools/list=9. GitHub CI: pending (unpushed). | 2026-12-01T18:55-04:00
+- Phase 2 swaps committed ca24010..2907bdd (not pushed). Core change: getSwapQuote optional {refuse} host rule (other targets unchanged). Swap gate seams scoped to swap-executor (tx-sender, cardano-cip30, @solana/web3.js). Live READ-ONLY quotes via agent store config + Worker client tag (no secret): 0x/1inch(exact approval)/Relay/Jupiter accepted; Uniswap refused (Permit2/execute envelope). No swap executed or broadcast; no real funds. Evidence .local-artifacts/agent-swaps/ (probe logs, stdio.jsonl, shots/).
+- next: Phase 3 (dApps). Before funding: small real-funds swap per route (EVM same-chain, EVM cross-chain, Solana Jupiter, Cardano, NEAR Intents); Solana/Cardano/NEAR swap execution never exercised even offline.
+
+### 2026-12-01T18:55-04:00 · claude · handoff · 2907bdd (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-phase2-swaps
+- Phase 2 done locally; lease released.
