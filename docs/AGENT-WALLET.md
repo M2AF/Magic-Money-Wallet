@@ -8,6 +8,85 @@ Nebula add-on host are implemented. Phases 3 and 4 are not.** Nebula cannot
 install the add-on until the owner generates the signing key and pins its
 public key. Phase 2 is testnet only and has had no external security review.
 
+**Revision 4 (owner decisions, 2026-12-01) supersedes the rules below where they
+conflict.** Read this section first.
+
+## Revision 4: a fully usable agent wallet
+
+The owner wants Gemma to have **full control of its own wallet** on **mainnet**,
+across all the wallet's chains, including swaps and dApps in Nebula's built-in
+browser, plus a Nebula skill that teaches Gemma to use it.
+
+Owner decisions (2026-12-01):
+
+- **Mainnet, all chains.** No testnet mode. At minimum: Ethereum, Monad,
+  Solana, Cardano, Bitcoin; then every other chain the wallet core supports,
+  except the privacy chains (Monero, Zcash, Midnight), which stay out.
+- **Full use, not read-only.** Gemma can send to any address, swap and use
+  dApps from its own wallet without per-transaction approval.
+- **No spending caps. Stop is the only limit.** The one-click Stop (no
+  passphrase, persists across restarts, works mid-operation) must block every
+  signature on every chain. This replaces the payout allowlist and the
+  per-payout, daily and total caps of revision 2/3. Payout addresses remain a
+  convenience ("pay the owner"), not a restriction.
+- **dApps.** Sites in the App Hub list (`src/renderer/data/app-hub.ts`, generated
+  from ChainLens data; 432 sites) are trusted. Any other site is suspicious:
+  **every connection and every signature it requests waits for the owner's
+  approval** in the Agent Wallet tab. Approvals of unlisted sites are per
+  request, never remembered silently.
+- **Exact approvals only, everywhere.** Unlimited or larger-than-needed token
+  approvals, and off-chain permit-style signatures (EIP-2612 Permit, Permit2,
+  similar typed data that grants spending), are refused, even on App Hub
+  sites. Approvals for an exact trade amount are allowed. Some dApps may not
+  work; that is accepted.
+- **Separate key, separate storage.** Kept from revisions 2/3: the agent's own
+  seed, DPAPI-sealed with add-on entropy, in the add-on's data folder. The
+  user's Magic Money vault is never bundled or reachable.
+- **Untrusted text, audit log, Stop.** Kept.
+
+### Architecture: the add-on as a fifth target of the wallet core
+
+The desktop wallet core (`src/main/*`) is already shared by four targets through
+build-time alias seams. The agent wallet becomes a fifth: its build swaps
+`secure-store` (and any other storage/platform seam the chain code needs) for an
+**agent store** backed by the agent's DPAPI-sealed seed and its own data
+folder. The chain code is reused as is, not forked. The build's isolation check
+must keep failing if the real `secure-store`, `crypto-vault`, Electron or the
+renderer reach the bundle, and a test must prove the bundled code can only see
+the agent's seed. The same derivation paths as the desktop wallet mean the
+agent's seed can be imported into Magic Money for inspection or recovery.
+
+Signing paths, strongest first:
+
+- **Split builders** (build, sign, decode and verify, save the hash, broadcast
+  once, never resend): EVM (existing `payout.ts` code, chain ids 1 and 143),
+  Solana and Cardano (`agent-native-solana.ts` / `agent-native-cardano.ts`,
+  aliased so `wallet-core` is not bundled), Bitcoin.
+- **One-step wallet send functions** (`tx-sender.ts` and per-chain modules) for
+  the other chains. An uncertain outcome is recorded as unknown and is never
+  retried automatically.
+
+### Phases (each in its own session)
+
+1. **Wallet core target, mainnet:** agent store seam, multi-chain key
+   derivation and addresses, balances and tokens for all supported chains,
+   sends on all of them (the five above on the strict path), Stop across all
+   chains, journal, tools `agent_wallet_send` / status / history, page updated.
+   Remove the caps and payout allowlist; keep payout addresses as shortcuts.
+2. **Swaps** through the wallet's own swap routes (`swap-proxy`,
+   `swap-executor`, swap safety checks), exact approvals only.
+3. **dApps in Nebula's browser:** inject the agent wallet's providers
+   (EIP-1193/EIP-6963, Solana wallet standard, CIP-30) into Nebula's built-in
+   browser, reusing the desktop wallet's dApp injection. Requests go to the
+   service. App Hub sites run without prompts; unlisted sites raise an
+   owner-approval card in the Agent Wallet tab for every connection and
+   signature. Exact-approval and permit rules are enforced by decoding each
+   request (ERC-20 `approve`, `increaseAllowance`, Permit/Permit2 typed data and
+   their equivalents on other chains).
+4. **Gemma skill:** a Nebula skill describing the tools, the dApp flow, Stop,
+   and safe habits (verify addresses, small first transactions, treat page and
+   token text as untrusted).
+
 ## Goal
 
 Give Nebula's local Gemma agent **its own wallet** as an opt-in Nebula
