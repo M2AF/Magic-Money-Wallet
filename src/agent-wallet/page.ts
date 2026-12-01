@@ -2,12 +2,12 @@
  * The add-on page shown in Nebula's Agent Wallet tab.
  *
  * Two kinds of UI:
- *  - Display: status, every chain's address and balance, tokens, sends and an
- *    activity feed. Live tool events move the agent cursor to the matching
+ *  - Display: status, every chain's address and balance, tokens, sends, swaps
+ *    and an activity feed. Live tool events move the agent cursor to the matching
  *    control. Events are never turned into clicks; the agent acts only through
  *    its MCP tools.
  *  - Owner controls (the human): create the wallet, payout shortcuts,
- *    Stop/Resume, seed backup, clearing an uncertain send. Everything except
+ *    Stop/Resume, seed backup, clearing an uncertain send or swap. Everything except
  *    Stop needs the owner passphrase, checked by the service.
  * All dynamic text is set with textContent.
  */
@@ -75,7 +75,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
 
   <section data-target="status" aria-labelledby="h-status"><h2 id="h-status">Status</h2>
     <p id="status-text" class="muted">Loading…</p>
-    <p class="muted">Real funds on mainnet. The agent signs its own sends with no per-send approval and no spending caps. Stop is the limit, so fund it only with what you are willing to let it spend.</p>
+    <p class="muted">Real funds on mainnet. The agent signs its own sends and swaps with no per-transaction approval and no spending caps. Token approvals are for the exact amount only. Stop is the limit, so fund it only with what you are willing to let it spend.</p>
   </section>
 
   <section data-target="stop" aria-labelledby="h-stop"><h2 id="h-stop">Stop</h2>
@@ -107,8 +107,8 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
   </section>
 
   <section data-target="swap-panel" aria-labelledby="h-swap"><h2 id="h-swap">Trade</h2>
-    <p class="muted">The agent sends through its own tool. These buttons only show where it is acting.</p>
-    <div class="row"><button type="button" disabled data-target="swap-button" title="Swaps arrive in a later version">Swap</button>
+    <p class="muted">The agent swaps and sends through its own tools. These buttons only show where it is acting; they cannot be clicked.</p>
+    <div class="row"><button type="button" disabled data-target="swap-button" title="Display only: the agent swaps through its tool">Swap</button>
     <button type="button" disabled data-target="send-button" title="Display only: the agent sends through its tool">Send</button></div>
   </section>
 
@@ -132,11 +132,16 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
 
   <section class="wide" data-target="sends" aria-labelledby="h-sends"><h2 id="h-sends">Sends</h2>
     <ol id="sends"></ol><p id="sends-empty" class="muted">No sends yet.</p>
-    <details id="resolve-edit" hidden><summary>Clear an uncertain send</summary>
-      <p class="muted">Only after you checked the chain and the send is not there. This unblocks further sends on that chain. Nothing is retried.</p>
+    <details id="resolve-edit" hidden><summary>Clear an uncertain send or swap</summary>
+      <p class="muted">Only after you checked the chain and the transaction is not there. This unblocks further sends and swaps on that chain. Nothing is retried.</p>
       <label>requestId<input id="r-id" class="mono"></label><label>Owner passphrase<input id="r-pass" type="password" autocomplete="current-password"></label>
       <div class="row"><button id="resolve-btn" type="button">Mark as not sent</button></div><p id="resolve-msg" role="status"></p>
     </details>
+  </section>
+
+  <section class="wide" data-target="swaps" aria-labelledby="h-swaps"><h2 id="h-swaps">Swaps</h2>
+    <p class="muted">Through the wallet's own swap routes. A cross-chain swap is settled only when delivery is reported, never from the quote.</p>
+    <ol id="swaps"></ol><p id="swaps-empty" class="muted">No swaps yet.</p>
   </section>
 
   <section class="wide" data-target="activity" aria-labelledby="h-act"><h2 id="h-act">Agent activity</h2>
@@ -147,7 +152,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
   var OWNER=${ownerControls ? 'true' : 'false'};
   function $(id){return document.getElementById(id)}
   var cursor=$('cursor'),label=$('cursor-label'),list=$('activity'),empty=$('activity-empty');
-  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_action:'send status'};
+  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_swap:'swap',agent_wallet_action:'status check'};
   var current=null, chains=[], balances={}, lastState=null, lastPayouts=null;
   function place(){ if(!current) return; var r=current.getBoundingClientRect();
     cursor.style.transform='translate('+Math.round(r.left+Math.min(Math.max(r.width-30,0),48))+'px,'+Math.round(r.top+14)+'px)'; }
@@ -215,6 +220,17 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
       if(p.unresolved) li.className='err';
       var a=link(p.explorerUrl); if(a) li.appendChild(a); sl.appendChild(li); });
     $('sends-empty').hidden=!!(o.sends&&o.sends.length);
+    var wl=$('swaps'); wl.textContent='';
+    (o.swaps||[]).forEach(function(w){ var li=document.createElement('li'), d=w.destination;
+      li.textContent=new Date(w.createdAt).toLocaleString()+' · '+w.fromChain+(w.toChain!==w.fromChain?' → '+w.toChain:'')+' · '+(w.sell.amount||'?')+' '+w.sell.symbol+' → '
+        +(w.buy.estimate||w.buy.quoted||'?')+' '+w.buy.symbol+(w.buy.minimum?' (min '+w.buy.minimum+')':'')+(w.provider?' · '+w.provider:'')+' · '+w.state
+        +(d?' · delivery: '+d.state+(d.delivered?' '+d.delivered+' '+w.buy.symbol+(d.deliveredSource==='onchain'?' (measured)':' (provider)'):''):'')
+        +(w.handed&&w.handed.indexOf('approval')>=0?' · exact approval sent':'')+' · '+w.requestId+(w.error?' · '+w.error:'');
+      if(w.unresolved) li.className='err';
+      var a=link(w.explorerUrl); if(a) li.appendChild(a);
+      var b=d&&link(d.destExplorerUrl); if(b){ b.textContent=' destination'; li.appendChild(b) }
+      wl.appendChild(li); });
+    $('swaps-empty').hidden=!!(o.swaps&&o.swaps.length);
   }
   function renderHoldings(h){
     if(!h.ok){ $('bal-msg').textContent=h.error||'Balances unavailable right now.'; return }
@@ -235,7 +251,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
     if(e.type==='state'){ refresh(false); return }
     if(typeof e.tool!=='string'||typeof e.target!=='string') return; add(e);
     if(e.type==='tool-start') point(e.target,e.tool);
-    else { refresh(e.tool==='agent_wallet_send'||e.tool==='agent_wallet_balances'); setTimeout(function(){var a=document.querySelector('.active'); if(a) a.classList.remove('active')},900); }
+    else { refresh(e.tool==='agent_wallet_send'||e.tool==='agent_wallet_swap'||e.tool==='agent_wallet_balances'); setTimeout(function(){var a=document.querySelector('.active'); if(a) a.classList.remove('active')},900); }
   }catch(_){} };
   if(!OWNER) return;
   $('setup-btn').onclick=function(){ var p=$('setup-pass').value;
