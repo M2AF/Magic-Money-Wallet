@@ -16,7 +16,10 @@ describe('agent wallet bundle', () => {
     const { inputs, manifest } = await generateAgentWallet() as { inputs: string[]; manifest: { sources: Record<string, string>; bundleSha256: string } }
     expect(inputs).toContain('src/agent-wallet/main.ts')
     for (const input of inputs) expect(FORBIDDEN.some((re: RegExp) => re.test(input))).toBe(false)
-    expect(inputs.filter(i => i.startsWith('src/main/'))).toEqual(['src/main/agent-access-core.ts'])
+    // Only these electron-free wallet modules may be shared with the add-on.
+    expect(inputs.filter(i => i.startsWith('src/main/') || i.startsWith('src/shared/'))).toEqual([
+      'src/main/agent-access-core.ts', 'src/main/agent-emogotchi.ts', 'src/main/agent-execution-core.ts', 'src/main/atomic-json-map-file.ts', 'src/shared/agent-execution.ts'])
+    expect(inputs.some(i => i.startsWith('..'))).toBe(false)
     expect(Object.keys(manifest.sources)).toEqual(inputs)
     expect(manifest.bundleSha256).toMatch(/^[a-f0-9]{64}$/)
   })
@@ -46,7 +49,7 @@ describe('agent wallet bundle', () => {
       expect(code).toBe(0)
       const replies = stdout.trim().split('\n').map(l => JSON.parse(l))
       expect(replies.map(r => r.id)).toEqual([1, 2, 3])
-      expect(replies[1].result.tools).toHaveLength(6)
+      expect(replies[1].result.tools).toHaveLength(8)
       expect(JSON.parse(replies[2].result.content[0].text)).toMatchObject({ exists: false, signing: 'unavailable' })
       expect(JSON.parse(stderr.trim().split('\n')[0])).toMatchObject({ agentWallet: 'page', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]{48}\/$/) })
       expect(existsSync(data)).toBe(true)

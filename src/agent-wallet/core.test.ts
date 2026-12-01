@@ -1,21 +1,34 @@
-import { describe, it, expect } from 'vitest'
-import { AgentWalletService, AGENT_WALLET_TOOLS, TOOL_TARGETS, PROPOSED_LIMITS, type AgentWalletEvent } from './core'
+import { describe, it, expect, vi } from 'vitest'
+import { AgentWalletService, AGENT_WALLET_TOOLS, TOOL_TARGETS, PROPOSED_LIMITS, NO_WALLET, type AgentWalletEvent, type WalletAccess } from './core'
 import { createMcpHandler, serveStdio, SUPPORTED_PROTOCOLS } from './mcp'
 import { parseArgs } from './main'
 import { PassThrough } from 'node:stream'
+import type { PayoutTx, WalletConfig } from './payout'
 
 const quote = { fromChain: 'sepolia', toChain: 'sepolia', fromToken: 'native', toToken: '0xtoken', sellAmountRaw: '1000', slippageBps: 50 }
+const config: WalletConfig = { chainId: 11155111, configured: true, payouts: [{ id: 'p1', label: 'Mine', address: '0x000000000000000000000000000000000000dEaD' }],
+  perSendRaw: '10000000000000000', dailyRaw: '30000000000000000', totalRaw: '100000000000000000', maxFeeRaw: '1000000000000000', stopped: false, stoppedReason: null }
+const record: PayoutTx = { id: 'x', requestId: 'r1', payoutId: 'p1', to: config.payouts[0].address, valueRaw: '1000000000000000', chainId: 11155111, state: 'submitted',
+  createdAt: 1, updatedAt: 1, reservedAt: 1, plan: { nonce: 0, gas: '21000', gasPriceRaw: '1', maxFeeRaw: '21000', totalRaw: '1000000000021000' },
+  txHash: `0x${'ab'.repeat(32)}`, explorerUrl: null, confirmations: 0, finalized: false, error: null }
+function wallet(overrides: Partial<WalletAccess> = {}): WalletAccess {
+  return { exists: () => true, openError: () => null, address: () => '0x1111111111111111111111111111111111111111', stopped: () => false, config: () => config,
+    remaining: () => ({ dailyRaw: '20000000000000000', totalRaw: '90000000000000000' }), balance: async () => '500000000000000000', history: () => [record],
+    payout: vi.fn(async () => record), action: vi.fn(async () => ({ ...record, state: 'confirmed' as const })), ...overrides }
+}
 
-describe('agent wallet service (phase 1, read-only)', () => {
-  it('exposes only read-only tools, each with a display target, and no funds-moving or owner tools', () => {
+describe('agent wallet service tools', () => {
+  it('lists read tools plus exactly one funds-moving tool (payout), with display targets; no owner tools', () => {
     const tools = new AgentWalletService().tools()
-    expect(tools.map(t => t.name)).toEqual(['agent_wallet_status', 'agent_wallet_addresses', 'agent_wallet_balances', 'agent_wallet_history', 'agent_wallet_quote', 'agent_wallet_limits'])
+    expect(tools.map(t => t.name)).toEqual(['agent_wallet_status', 'agent_wallet_addresses', 'agent_wallet_balances', 'agent_wallet_history',
+      'agent_wallet_quote', 'agent_wallet_limits', 'agent_wallet_payout', 'agent_wallet_action'])
     for (const t of tools) {
-      expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false })
       expect(t.inputSchema.additionalProperties).toBe(false)
       expect(TOOL_TARGETS[t.name]).toBeTruthy()
     }
-    expect(tools.some(t => /swap$|payout|send|sign|create|seed|stop|limit_set|approve/.test(t.name))).toBe(false)
+    expect(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name)).toEqual(['agent_wallet_payout'])
+    expect(tools.find(t => t.name === 'agent_wallet_payout')?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true })
+    expect(tools.some(t => /swap$|send|sign|create|seed|stop|resume|configure|approve|reveal/.test(t.name))).toBe(false)
   })
   it('reports an absent wallet and never claims signing', async () => {
     const s = new AgentWalletService()
@@ -23,6 +36,7 @@ describe('agent wallet service (phase 1, read-only)', () => {
     for (const name of ['agent_wallet_addresses', 'agent_wallet_balances', 'agent_wallet_history'])
       expect(await s.call(name, {})).toMatchObject({ exists: false })
     expect(await s.call('agent_wallet_quote', quote)).toMatchObject({ exists: false })
+    expect(await s.call('agent_wallet_payout', { requestId: 'r', chain: 'sepolia', payoutId: 'p1', amount: '0.001' })).toMatchObject({ exists: false })
   })
   it('returns proposed limits as inactive defaults that a result cannot mutate', async () => {
     const s = new AgentWalletService()
@@ -31,6 +45,38 @@ describe('agent wallet service (phase 1, read-only)', () => {
     expect(limits.proposedDefaults).toMatchObject({ perTradePercentOfFunded: 10, dailyPercentOfFunded: 30, drawdownStopPercent: 20, mainnet: false })
     limits.proposedDefaults.chains.push('ethereum')
     expect(PROPOSED_LIMITS.chains).not.toContain('ethereum')
+  })
+  it('reads a configured wallet: status, address, balance, limits with payout ids, history', async () => {
+    const s = new AgentWalletService(wallet())
+    expect(await s.call('agent_wallet_status', {})).toMatchObject({ exists: true, chain: 'sepolia', stopped: false, signing: 'payouts-within-limits' })
+    expect(await s.call('agent_wallet_balances', {})).toMatchObject({ balances: [{ chain: 'sepolia', symbol: 'ETH', raw: '500000000000000000', amount: '0.5' }] })
+    expect(await s.call('agent_wallet_limits', {})).toMatchObject({ active: true, perPayoutEth: '0.01', perDayEth: '0.03', totalEth: '0.1', maxFeeEth: '0.001',
+      remainingTodayEth: '0.02', payouts: [{ payoutId: 'p1', label: 'Mine' }] })
+    expect(await s.call('agent_wallet_history', {})).toMatchObject({ payouts: [{ requestId: 'r1', amountEth: '0.001', state: 'submitted' }] })
+    expect(await s.call('agent_wallet_quote', quote)).toMatchObject({ available: false })
+  })
+  it('a balance failure is an error, never a zero balance', async () => {
+    const s = new AgentWalletService(wallet({ balance: async () => { throw new Error('rpc down') } }))
+    await expect(s.call('agent_wallet_balances', {})).rejects.toThrow('not a zero balance')
+  })
+  it('status reflects stopped and not-configured wallets; an unopenable wallet fails closed', async () => {
+    expect(await new AgentWalletService(wallet({ stopped: () => true, config: () => ({ ...config, stopped: true, stoppedReason: 'Stopped by the owner.' }) })).call('agent_wallet_status', {}))
+      .toMatchObject({ stopped: true, signing: 'stopped', stoppedReason: 'Stopped by the owner.' })
+    expect(await new AgentWalletService(wallet({ config: () => ({ ...config, configured: false }) })).call('agent_wallet_status', {})).toMatchObject({ signing: 'not-configured' })
+    const broken = new AgentWalletService(wallet({ openError: () => 'Windows key protection is unavailable.' }))
+    expect(await broken.call('agent_wallet_status', {})).toMatchObject({ exists: true, signing: 'unavailable', message: 'Windows key protection is unavailable.' })
+    await expect(broken.call('agent_wallet_balances', {})).rejects.toThrow('Windows key protection')
+    await expect(broken.call('agent_wallet_payout', { requestId: 'r', chain: 'sepolia', payoutId: 'p1', amount: '0.001' })).rejects.toThrow('Windows key protection')
+  })
+  it('payout passes only the four allowed arguments; raw addresses, calldata and extras are refused', async () => {
+    const w = wallet(), s = new AgentWalletService(w)
+    const args = { requestId: 'r1', chain: 'sepolia', payoutId: 'p1', amount: '0.001' }
+    expect(await s.call('agent_wallet_payout', args)).toMatchObject({ requestId: 'r1', state: 'submitted', amountEth: '0.001' })
+    expect(w.payout).toHaveBeenCalledWith(args)
+    for (const extra of [{ recipient: '0xabc' }, { to: '0xabc' }, { data: '0x' }, { gasPrice: '1' }])
+      await expect(s.call('agent_wallet_payout', { ...args, ...extra })).rejects.toThrow('Unknown argument')
+    await expect(s.call('agent_wallet_payout', { requestId: 'r1', chain: 'sepolia', amount: '0.001' })).rejects.toThrow('Missing payoutId')
+    expect(await s.call('agent_wallet_action', { requestId: 'r1' })).toMatchObject({ state: 'confirmed' })
   })
   it('rejects unknown tools, unknown or missing arguments and malformed quote values', async () => {
     const s = new AgentWalletService()
@@ -46,35 +92,32 @@ describe('agent wallet service (phase 1, read-only)', () => {
     await expect(s.call('agent_wallet_quote', { ...quote, slippageBps: 900 })).rejects.toThrow('slippageBps')
     await expect(s.call('agent_wallet_quote', { ...quote, toToken: 'ok\u202eevil' })).rejects.toThrow('Invalid toToken')
   })
-  it('a wallet the phase 1 service cannot read fails closed instead of returning partial data', async () => {
-    const s = new AgentWalletService({ exists: () => true })
-    expect(await s.call('agent_wallet_status', {})).toMatchObject({ exists: true, signing: 'unavailable' })
-    await expect(s.call('agent_wallet_balances', {})).rejects.toThrow('newer add-on')
-  })
-  it('emits start and end display events with fixed targets, including failures', async () => {
-    const s = new AgentWalletService(), seen: AgentWalletEvent[] = []
+  it('emits start and end display events with fixed targets, including failures; state pings are not activity', async () => {
+    const s = new AgentWalletService(wallet()), seen: AgentWalletEvent[] = []
     const off = s.on(e => seen.push(e))
-    await s.call('agent_wallet_quote', quote)
+    await s.call('agent_wallet_payout', { requestId: 'r1', chain: 'sepolia', payoutId: 'p1', amount: '0.001' })
     await expect(s.call('agent_wallet_history', { bad: 1 })).rejects.toThrow()
+    s.changed()
     off()
     await s.call('agent_wallet_status', {})
-    expect(seen.map(e => [e.type, e.tool, e.target, e.type === 'tool-end' ? e.outcome : '-'])).toEqual([
-      ['tool-start', 'agent_wallet_quote', 'swap-panel', '-'], ['tool-end', 'agent_wallet_quote', 'swap-panel', 'ok'],
-      ['tool-start', 'agent_wallet_history', 'activity', '-'], ['tool-end', 'agent_wallet_history', 'activity', 'failed'],
+    expect(seen.map(e => e.type === 'state' ? ['state'] : [e.type, e.tool, e.target, e.type === 'tool-end' ? e.outcome : '-'])).toEqual([
+      ['tool-start', 'agent_wallet_payout', 'payout-button', '-'], ['tool-end', 'agent_wallet_payout', 'payout-button', 'ok'],
+      ['tool-start', 'agent_wallet_history', 'activity', '-'], ['tool-end', 'agent_wallet_history', 'activity', 'failed'], ['state'],
     ])
     expect(s.recent()).toHaveLength(6)
+    expect(s.recent().some(e => e.type === 'state')).toBe(false)
     expect(JSON.stringify(s.recent())).not.toContain('0x')
   })
   it('a throwing display listener never breaks a tool call; recent events stay bounded', async () => {
     let now = 0
-    const s = new AgentWalletService(undefined, () => now)
+    const s = new AgentWalletService(NO_WALLET, () => now)
     s.on(() => { throw new Error('display crashed') })
     for (let i = 0; i < 40; i++) { await s.call('agent_wallet_status', {}); now += 2_000 }
     expect(s.recent()).toHaveLength(50)
   })
   it('rate limits to 60 calls per minute', async () => {
     let now = 1_000
-    const s = new AgentWalletService(undefined, () => now)
+    const s = new AgentWalletService(NO_WALLET, () => now)
     for (let i = 0; i < 60; i++) await s.call('agent_wallet_status', {})
     await expect(s.call('agent_wallet_status', {})).rejects.toThrow('Rate limit')
     now += 60_000

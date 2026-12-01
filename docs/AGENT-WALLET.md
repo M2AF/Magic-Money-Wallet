@@ -1,9 +1,11 @@
 # Agent wallet for Nebula
 
-Status: **revision 3 approved by the owner on 2026-12-01, with decisions D1–D3
-as recommended. Phase 1 (read-only service) is implemented in
-`src/agent-wallet/`; phases 2 to 4 and the Nebula step are not.** No agent
-key, signing or limit-enforcement code exists yet.
+Status: **revision 3 approved by the owner on 2026-12-01. D1 was changed by the
+owner to Windows DPAPI called directly (see "Key protection"); D3 as
+recommended; D2 open. Phase 1 (read-only service) and phase 2 (agent key,
+owner controls, Stop, limits and Sepolia ETH payouts) are implemented in
+`src/agent-wallet/`. Phases 3 and 4 and the Nebula step are not.** Phase 2
+is testnet only and has had no external security review.
 
 ## Goal
 
@@ -56,7 +58,7 @@ Nebula (Electron)                          Agent wallet service (Node, add-on)
  ├─ "Agent Wallet" tab ── webview ────────▶ local page http://127.0.0.1:PORT/ (token)
  │    └─ agent cursor overlay ◀── events ── /events (SSE): tool started/finished
  └─ Settings › Add-ons: install/uninstall   Limits engine ─▶ signer ─▶ chain RPCs
-                                            Data folder: key.enc, journal.enc, config
+                                            Data folder: key.dpapi, owner.json, state.json
 Magic Money desktop app: untouched, no link to the service
 ```
 
@@ -66,18 +68,58 @@ Magic Money desktop app: untouched, no link to the service
   events run on an **ephemeral `127.0.0.1` port** with a per-launch random
   token, exact Host check, no CORS and browser Origin rejection, reusing the
   rules of the wallet's existing `agent-access-http.ts`.
-- **Data folder:** `%APPDATA%/Nebula/addons/agent-wallet/` (exact Nebula path
-  decided in the Nebula step). Contains `key.enc` (seed sealed with Windows
-  DPAPI via a small native helper or Electron `safeStorage` from Nebula's
-  main process, decided in phase 2), `journal.enc.json` (append-only, sealed)
-  and `config.json` (limits, allowlists, network mode; integrity-protected
-  with an HMAC from the sealed key so a file edit cannot widen limits). If
-  OS secure storage is unavailable, the service refuses to create or use a
-  key; there is no plaintext fallback.
-- **Owner authority:** limit changes, payout addresses, mainnet switch,
-  breaker reset and seed reveal need the owner passphrase set at first run
-  (PBKDF2/AES-GCM like the wallet's vault) or Windows Hello. Gemma's MCP
-  channel has no tool for any of these.
+- **Data folder:** passed as `--data-dir` (Nebula picks the path in the Nebula
+  step, for example `%APPDATA%/Nebula/addons/agent-wallet/`). Implemented in
+  `vault.ts`:
+  - `key.dpapi`: the agent's own 24-word seed, sealed with Windows DPAPI
+    (see "Key protection"), plus its public address.
+  - `owner.json`: PBKDF2-SHA256 (600,000 iterations) verifier of the owner
+    passphrase. No key material.
+  - `state.json`: limits, payout addresses, Stop state and the payout
+    journal, **authenticated** with an HMAC-SHA256 whose key is derived (HKDF)
+    from the agent seed. It is not encrypted (it holds only public addresses
+    and amounts). Any edit, such as raising a cap or deleting journal entries,
+    fails authentication and blocks signing. A missing state file with a key
+    present also blocks signing.
+
+  If key protection is unavailable, the service refuses to create or use a
+  key; there is no plaintext fallback. Files are written atomically
+  (`src/main/atomic-json-map-file.ts`), and existing wallet files are never
+  overwritten by setup.
+- **Owner authority:** limit changes, payout addresses, resume after Stop and
+  seed reveal need the owner passphrase set at first run, checked with a slow
+  KDF and a one-minute lockout after five wrong attempts. Windows Hello is not
+  available to a plain Node process and is not implemented. Gemma's MCP channel
+  has no tool for any of these.
+
+## Key protection (phase 2, implemented)
+
+`dpapi.ts` calls Windows DPAPI (CurrentUser scope) through the built-in
+PowerShell `ProtectedData` class; no native code ships with the add-on. Rules
+set by the owner on 2026-12-01, all enforced and tested:
+
+- The key and the sealed blob travel **only over the child's stdin and
+  stdout**, never as command-line arguments or environment variables, and are
+  never written into the script. The child gets a minimal environment
+  (`SystemRoot`, `windir`).
+- The script is a **fixed constant** passed as `-EncodedCommand`, identical on
+  every call, with no secrets, so PowerShell script-block logging can never
+  record key material. PowerShell is run from its absolute System32 path,
+  never through `PATH`.
+- An add-on-specific DPAPI **entropy** value (`MagicMoney.AgentWallet.v1/DPAPI`)
+  is required, so another program unsealing as the same user cannot unseal
+  these blobs by accident. It must never change once keys exist.
+- If PowerShell is missing, blocked, times out or fails, sealing **fails
+  closed**: no wallet creation and no signing, with a clear error in
+  `agent_wallet_status`. Non-Windows platforms fail closed the same way.
+- Tests (`dpapi.test.ts`) seal and unseal for real, check that the key and blob
+  never appear in the command line, script or environment, and check that
+  other entropy cannot unseal.
+
+The seed is unsealed once at startup (to derive the address and the state MAC
+key) and again inside each signing call; the private key is not kept between
+calls. JavaScript strings cannot be wiped, so copies of the seed may remain in
+process memory until garbage collection; buffers are zeroed where possible.
 
 ## Where the code lives
 
@@ -122,7 +164,7 @@ a later and separate step.**
   export a key backup (passphrase or Windows Hello). Only after an empty
   balance or a confirmed backup is the data folder removed.
 
-## Running phase 1 by hand
+## Running the service by hand
 
 ```powershell
 npm run build:agent-wallet
@@ -231,9 +273,38 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
   `npm run check:agent-wallet` detects a stale bundle. Tests:
   `src/agent-wallet/{core,http,bundle}.test.ts`, including running the real
   bundle over stdio. No key generation.
-- **Phase 2 (key and payouts, own security review):** sealed key, owner
-  passphrase/Hello, config integrity, journal, Stop, caps, payout allowlist,
-  `agent_wallet_payout` on testnet.
+- **Phase 2 (key and payouts), done, Sepolia ETH only:**
+  - `dpapi.ts`: key protection as above.
+  - `vault.ts`: seed generation, the sealed key, the owner verifier and the
+    HMAC-authenticated state.
+  - `payout.ts`: the payout engine. Payouts are signed without per-transaction
+    approval, only to owner payout addresses (chosen by `payoutId`; raw
+    addresses are refused), and only within per-payout, rolling-24-hour,
+    lifetime and maximum-fee caps that include the maximum network fee.
+  - `runtime.ts`: wiring and owner controls.
+  - `agent_wallet_payout` and `agent_wallet_action` tools.
+  - Page owner controls: create, limits, Stop/Resume, seed backup.
+
+  The engine follows `agent-execution-core.ts`: budget is reserved before
+  signing and stays charged on any failure; the hash is saved before
+  broadcast; nothing is ever resent; one unresolved payout blocks the next;
+  the same `requestId` is idempotent. Stop is applied in memory first,
+  persists across restarts and needs the passphrase to resume. Prepare and
+  sign mirror `agent-execution-desktop.ts`:
+  - verify the chain ID;
+  - neither side may have contract code;
+  - exactly 21000 gas;
+  - simulate the transfer;
+  - recheck the nonce and fee immediately before signing;
+  - decode the signed bytes and recover the sender;
+  - broadcast with no retry.
+
+  Receipts are accepted only when every field matches. The Sepolia RPCs are the
+  wallet's public testnet endpoints. Tests:
+  `src/agent-wallet/{dpapi,payout,runtime}.test.ts`.
+  The page was checked against the real runtime: real DPAPI and live Sepolia
+  balance reads, setup, limits, Stop, and Stop surviving a restart. No payout
+  has been signed against a live network yet.
 - **Phase 3 (swaps):** route allowlist, exact approvals, output-recipient
   checks, breaker valuation, `agent_wallet_swap` on testnet; cursor targets
   for each tool.
@@ -244,10 +315,10 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
 
 ## Open decisions
 
-- **D1 Key sealing.** DPAPI through a tiny native helper shipped in the add-on,
-  or Electron `safeStorage` called by Nebula's main process on the service's
-  behalf. Recommendation: Nebula's `safeStorage`, so the add-on ships no native
-  code; the sealed blob never leaves the add-on data folder.
+- **D1 Key sealing, decided 2026-12-01:** Windows DPAPI called directly through
+  PowerShell over stdin/stdout, with add-on entropy (see "Key protection").
+  This replaces the earlier Nebula `safeStorage` recommendation, which needed
+  a Nebula channel that does not exist.
 - **D2 Release signing.** Which key signs the add-on release (for example the
   existing release signing used for Magic Money, or a new add-on key whose
   public key is pinned in Nebula).
@@ -264,8 +335,15 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
 - **A malicious route provider** cannot redirect output: recipient, approval
   amount and router are checked in the decoded transaction.
 - **Nebula auto-approval** does not matter: the service enforces limits
-  itself, and owner-only changes need the owner passphrase or Windows Hello in
-  the page, not an MCP call.
+  itself, and owner-only changes need the owner passphrase in the page, not an
+  MCP call.
+- **The page URL is a credential.** Anyone with the per-launch URL can press
+  Stop. Every other owner action also needs the passphrase. Owner POSTs must be
+  same-origin JSON, so other web pages and form posts cannot reach them.
+- **Same-user malware** can call DPAPI as the user, read the page URL from
+  Nebula's process, or brute-force the passphrase file offline; exposure is
+  what the owner funded. The HMAC stops casual or accidental edits of limits,
+  not an attacker who can already unseal the key.
 - **Tampered add-on download:** Nebula verifies signature and checksum before
   unpacking; a mismatch aborts the install.
 

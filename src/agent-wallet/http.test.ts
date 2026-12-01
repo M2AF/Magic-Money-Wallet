@@ -32,8 +32,9 @@ describe('agent wallet page server', () => {
     expect(page.body).toContain('Agent Wallet')
     for (const target of ['status', 'addresses', 'balances', 'swap-panel', 'limits', 'activity'])
       expect(page.body).toContain(`data-target="${target}"`)
-    // Display only: every button on the page is disabled in phase 1.
-    expect(page.body.match(/<button[^>]*>/g)?.every(b => b.includes('disabled'))).toBe(true)
+    // Display-only controls the cursor points at are never clickable.
+    for (const target of ['swap-button', 'payout-button'])
+      expect(page.body).toMatch(new RegExp(`<button[^>]*disabled[^>]*data-target="${target}"`))
   })
   it('denies wrong tokens, hosts, origins, cross-site fetches and non-GET methods', async () => {
     server = await startPageServer(new AgentWalletService(), { token })
@@ -78,5 +79,61 @@ describe('agent wallet page server', () => {
     expect(page.body).toContain('--bg:#101014;')
     expect(page.body).not.toContain('--fg:</style>')
     expect(page.body.match(/<\/style>/g)).toHaveLength(1)
+  })
+})
+
+describe('agent wallet owner endpoints', () => {
+  function post(port: number, path: string, body: string, headers: Record<string, string>): Promise<Reply> {
+    return new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { Host: `127.0.0.1:${port}`, ...headers } }, res => {
+        let text = ''
+        res.on('data', c => { text += c }); res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text }))
+      })
+      req.on('error', reject); req.end(body)
+    })
+  }
+  function fakeOwner() {
+    const calls: Array<[string, unknown]> = []
+    const owner = {
+      view: () => ({ exists: true, address: '0xagent' }), balance: async () => '5',
+      setup: async (b: unknown) => { calls.push(['setup', b]); return { address: '0xagent' } },
+      configure: async (b: unknown) => { calls.push(['configure', b]); throw new Error('Owner passphrase is incorrect.') },
+      stop: () => { calls.push(['stop', null]) },
+      resume: async (b: unknown) => { calls.push(['resume', b]) },
+      reveal: async (b: unknown) => { calls.push(['reveal', b]); return { seed: 'seed words' } },
+    }
+    return { owner, calls }
+  }
+  it('accepts only same-origin JSON POSTs to known owner actions', async () => {
+    const { owner, calls } = fakeOwner()
+    server = await startPageServer(new AgentWalletService(), { token, owner })
+    const p = server.port, origin = `http://127.0.0.1:${p}`
+    const json = { 'Content-Type': 'application/json', Origin: origin }
+    expect((await post(p, `/${token}/owner/stop`, '{}', { 'Content-Type': 'application/json' })).status).toBe(403) // no Origin
+    expect((await post(p, `/${token}/owner/stop`, '{}', { 'Content-Type': 'text/plain', Origin: origin })).status).toBe(403) // form-style
+    expect((await post(p, `/${token}/owner/stop`, '{}', { 'Content-Type': 'application/json', Origin: 'https://evil.example' })).status).toBe(403)
+    expect((await post(p, `/${'b'.repeat(48)}/owner/stop`, '{}', json)).status).toBe(404)
+    expect((await post(p, `/${token}/owner/sign`, '{}', json)).status).toBe(404)
+    expect((await post(p, `/${token}/state`, '{}', json)).status).toBe(405)
+    expect(calls).toEqual([])
+    const stop = await post(p, `/${token}/owner/stop`, '', json)
+    expect(stop.status).toBe(200); expect(JSON.parse(stop.body)).toEqual({ ok: true, result: null })
+    expect(JSON.parse((await post(p, `/${token}/owner/setup`, '{"passphrase":"long enough pass"}', json)).body)).toEqual({ ok: true, result: { address: '0xagent' } })
+    const bad = await post(p, `/${token}/owner/configure`, '{"passphrase":"x"}', json)
+    expect(bad.status).toBe(400); expect(JSON.parse(bad.body)).toEqual({ ok: false, error: 'Owner passphrase is incorrect.' })
+    expect((await post(p, `/${token}/owner/resume`, 'not json', json)).status).toBe(400)
+    expect((await post(p, `/${token}/owner/reveal`, JSON.stringify({ passphrase: 'x'.repeat(9000) }), json)).status).toBe(400)
+    expect(calls.map(c => c[0])).toEqual(['stop', 'setup', 'configure'])
+  })
+  it('state includes the owner view; balance comes from the owner controls; no owner means no owner routes', async () => {
+    const { owner } = fakeOwner()
+    server = await startPageServer(new AgentWalletService(), { token, owner })
+    expect(JSON.parse((await get(server.port, `/${token}/state`)).body).owner).toEqual({ exists: true, address: '0xagent' })
+    expect(JSON.parse((await get(server.port, `/${token}/balance`)).body)).toEqual({ ok: true, raw: '5' })
+    await server.close()
+    server = await startPageServer(new AgentWalletService(), { token })
+    expect((await get(server.port, `/${token}/balance`)).status).toBe(404)
+    const origin = `http://127.0.0.1:${server.port}`
+    expect((await post(server.port, `/${token}/owner/stop`, '{}', { 'Content-Type': 'application/json', Origin: origin })).status).toBe(404)
   })
 })

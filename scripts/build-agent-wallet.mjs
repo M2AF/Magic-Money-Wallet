@@ -45,6 +45,8 @@ export async function generateAgentWallet() {
     legalComments: 'none',
     charset: 'utf8',
     external: ['electron'],
+    // Keep manifest paths repo-relative when node_modules is a link (worktrees).
+    preserveSymlinks: true,
   })
   const inputs = Object.keys(result.metafile.inputs).map(posix).sort()
   const imports = Object.values(result.metafile.inputs).flatMap(i => i.imports.map(x => x.path))

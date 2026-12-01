@@ -9,9 +9,12 @@
  */
 import { mkdirSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
-import { AgentWalletService, PHASE1_STORE } from './core'
+import { AgentWalletService } from './core'
 import { createMcpHandler, serveStdio } from './mcp'
 import { startPageServer, type PageServer } from './http'
+import { createDpapiSealer } from './dpapi'
+import { AgentWalletVault } from './vault'
+import { AgentWalletRuntime, sepoliaRpc } from './runtime'
 
 export interface CliOptions { dataDir: string; page: boolean }
 
@@ -29,12 +32,15 @@ export function parseArgs(argv: string[]): CliOptions {
 
 export async function run(argv: string[]): Promise<void> {
   const options = parseArgs(argv)
-  // Phase 1 only ensures its own folder exists; it never creates or reads a key.
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 })
-  const service = new AgentWalletService(PHASE1_STORE)
+  // The key lives only in this add-on's data folder, sealed with Windows DPAPI.
+  const rpc = sepoliaRpc()
+  const runtime = new AgentWalletRuntime(new AgentWalletVault(options.dataDir, createDpapiSealer()), () => rpc)
+  void runtime.open() // a failure leaves signing disabled with a reason in agent_wallet_status
+  const service = new AgentWalletService(runtime.access())
   let page: PageServer | null = null
   if (options.page) {
-    page = await startPageServer(service)
+    page = await startPageServer(service, { owner: runtime.owner(() => service.changed()) })
     process.stderr.write(`${JSON.stringify({ agentWallet: 'page', url: page.url })}\n`)
   }
   const fatal = (reason: string) => { process.stderr.write(`${reason}\n`); process.exit(1) }
