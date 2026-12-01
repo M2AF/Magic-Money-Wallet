@@ -21,6 +21,9 @@ describe('agent wallet bundle', () => {
       'src/main/agent-native-solana.ts', 'src/main/agent-native-cardano.ts', 'src/main/tron.ts', 'src/main/dogecoin.ts'])
       expect(inputs).toContain(shared)
     for (const seam of ['src/agent-wallet/seams/secure-store.ts', 'src/agent-wallet/seams/wallet-core.ts', 'src/agent-wallet/seams/privacy.ts']) expect(inputs).toContain(seam)
+    // Swaps: the core executor ships only behind the agent's swap gate seams.
+    for (const swap of ['src/main/swap-proxy.ts', 'src/main/swap-executor.ts', 'src/main/swap-intent.ts', 'src/shared/agent-approval-guard.ts', 'src/agent-wallet/swap-gate.ts',
+      'src/agent-wallet/seams/swap-tx-sender.ts', 'src/agent-wallet/seams/swap-cip30.ts', 'src/agent-wallet/seams/swap-solana.ts']) expect(inputs).toContain(swap)
     for (const absent of ['src/main/secure-store.ts', 'src/main/wallet-core.ts', 'src/main/crypto-vault.ts', 'src/main/midnight.ts', 'src/main/monero.ts', 'src/main/zcash.ts', 'src/main/monero-pure.ts'])
       expect(inputs).not.toContain(absent)
     expect(inputs.some(i => /node_modules\/(electron|monero-ts|@midnight-ntwrk)\//.test(i))).toBe(false)
@@ -59,7 +62,7 @@ describe('agent wallet bundle', () => {
       expect(code).toBe(0)
       const replies = stdout.trim().split('\n').map(l => JSON.parse(l))
       expect(replies.map(r => r.id)).toEqual([1, 2, 3, 4])
-      expect(replies[1].result.tools).toHaveLength(8)
+      expect(replies[1].result.tools).toHaveLength(9)
       expect(JSON.parse(replies[2].result.content[0].text)).toMatchObject({ exists: false, environment: 'mainnet', signing: 'unavailable' })
       expect(JSON.parse(replies[3].result.content[0].text)).toMatchObject({ exists: false })
       expect(replies[1].result.tools.map((t: { name: string }) => t.name)).toContain('agent_wallet_send')

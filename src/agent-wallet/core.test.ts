@@ -14,27 +14,36 @@ const holdings = { balances: [{ chain: 'ethereum', name: 'Ethereum', symbol: 'ET
 function wallet(overrides: Partial<WalletAccess> = {}): WalletAccess {
   return { exists: () => true, openError: () => null, addresses: () => ({ ethereum: '0x1111111111111111111111111111111111111111', bitcoin: 'bc1qagent' }), stopped: () => false,
     settings: () => ({ payouts: [{ id: 'p1', label: 'Mine', family: 'evm', address: OWNER }], stoppedReason: null }), holdings: async () => holdings,
-    history: () => ({ transactions: [record], legacy: [] }), send: vi.fn(async () => record), action: vi.fn(async () => ({ ...record, state: 'confirmed' as const })), ...overrides }
+    history: () => ({ transactions: [record], legacy: [], swaps: [] }), send: vi.fn(async () => record), action: vi.fn(async () => ({ ...record, state: 'confirmed' as const })),
+    quote: vi.fn(async () => ({ available: false, reason: 'No route available.' })), swap: vi.fn(async () => { throw new Error('not in this test') }), ...overrides }
 }
 const SEND = { requestId: 'r1', chain: 'ethereum', to: OWNER, amount: '0.001' }
 
 describe('agent wallet service tools', () => {
-  it('lists read tools plus exactly one funds-moving tool (send), with display targets; no owner tools', () => {
+  it('lists read tools plus exactly two funds-moving tools (send, swap), with display targets; no owner tools', () => {
     const tools = new AgentWalletService().tools()
     expect(tools.map(t => t.name)).toEqual(['agent_wallet_status', 'agent_wallet_addresses', 'agent_wallet_balances', 'agent_wallet_history',
-      'agent_wallet_quote', 'agent_wallet_settings', 'agent_wallet_send', 'agent_wallet_action'])
+      'agent_wallet_quote', 'agent_wallet_settings', 'agent_wallet_send', 'agent_wallet_swap', 'agent_wallet_action'])
     for (const t of tools) {
       expect(t.inputSchema.additionalProperties).toBe(false)
       expect(TOOL_TARGETS[t.name]).toBeTruthy()
     }
-    expect(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name)).toEqual(['agent_wallet_send'])
+    expect(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name)).toEqual(['agent_wallet_send', 'agent_wallet_swap'])
+    const swap = tools.find(t => t.name === 'agent_wallet_swap')!
+    expect(swap.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true })
+    expect(swap.description).toMatch(/SWAP REAL FUNDS on mainnet/)
+    expect(Object.keys(swap.inputSchema.properties)).toEqual(['requestId', 'quoteId'])
+    expect(TOOL_TARGETS.agent_wallet_swap).toBe('swap-button')
+    const q = tools.find(t => t.name === 'agent_wallet_quote')!
+    expect((q.inputSchema.properties.fromChain as { enum: string[] }).enum).toEqual(expect.arrayContaining(['ethereum', 'base', 'monad', 'solana', 'cardano']))
+    expect((q.inputSchema.properties.fromChain as { enum: string[] }).enum.some(c => /bitcoin|tron|dogecoin|polkadot|monero|zcash|midnight/.test(c))).toBe(false)
     const send = tools.find(t => t.name === 'agent_wallet_send')!
     expect(send.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true })
     expect(send.description).toMatch(/REAL FUNDS on mainnet/)
     const chains = (send.inputSchema.properties.chain as { enum: string[] }).enum
     expect(chains).toEqual(expect.arrayContaining(['ethereum', 'monad', 'solana', 'cardano', 'bitcoin', 'tron', 'dogecoin', 'base', 'arbitrum']))
     expect(chains.some(c => /monero|zcash|midnight|sepolia|polkadot/.test(c))).toBe(false)
-    expect(tools.some(t => /swap$|sign|create|seed|stop|resume|configure|approve|reveal|resolve|payouts$/.test(t.name))).toBe(false)
+    expect(tools.some(t => /sign|create|seed|stop|resume|configure|approve|reveal|resolve|payouts$/.test(t.name))).toBe(false)
   })
   it('reports an absent wallet and never claims signing', async () => {
     const s = new AgentWalletService()

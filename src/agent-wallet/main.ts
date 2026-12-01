@@ -16,6 +16,7 @@ import { createDpapiSealer } from './dpapi'
 import { AgentWalletVault } from './vault'
 import { AgentWalletRuntime } from './runtime'
 import { acquireLock } from './lock'
+import { installSwapSessionStore } from './swaps-live'
 
 export interface CliOptions { dataDir: string; page: boolean }
 
@@ -39,6 +40,8 @@ export async function run(argv: string[]): Promise<void> {
   process.once('exit', release)
   // The key lives only in this add-on's data folder, sealed with Windows DPAPI.
   // Chains are mainnet, through the wallet core with the agent store's fixed config.
+  // Swap settlement evidence (hashes and states, never transactions) lives in this folder too.
+  installSwapSessionStore(options.dataDir)
   const runtime = new AgentWalletRuntime(new AgentWalletVault(options.dataDir, createDpapiSealer()))
   void runtime.open() // a failure leaves signing disabled with a reason in agent_wallet_status
   const service = new AgentWalletService(runtime.access())

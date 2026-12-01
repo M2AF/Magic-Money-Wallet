@@ -32,7 +32,27 @@ export interface PayoutAddress { id: string; label: string; family: Family; addr
 export interface WalletConfig { payouts: PayoutAddress[]; stopped: boolean; stoppedReason: string | null }
 /** Sepolia payout records from revision 3, kept read-only for the audit trail. */
 export interface LegacyRecord { requestId: string; to: string; valueRaw: string; state: string; txHash: string | null; createdAt: number }
-export interface WalletState { version: 2; config: WalletConfig; transactions: AgentTx[]; legacy: LegacyRecord[] }
+/** Destination-side evidence for a swap, exactly as the core's status reader reported it. Never inferred from a quote. */
+export interface SwapDestination {
+  state: string; message: string | null; destTxHash: string | null; destExplorerUrl: string | null
+  deliveredRaw: string | null; deliveredSource: 'onchain' | 'provider' | null; checkedAt: number
+}
+/** One agent swap (revision 4 phase 2). `state` is the SOURCE transaction's state, as for sends. */
+export interface AgentSwap {
+  id: string; requestId: string; quoteId: string
+  fromChain: string; toChain: string; fromToken: string; toToken: string; fromSymbol: string; toSymbol: string
+  fromDecimals: number; toDecimals: number; sellAmountRaw: string; quotedBuyRaw: string; slippageBps: number
+  /** The agent's own address on the destination chain: the only allowed recipient. */
+  recipient: string
+  provider: string | null; buyAmountRaw: string | null; minBuyAmountRaw: string | null
+  approval: { spender: string; amountRaw: string } | null
+  state: TxState; createdAt: number; updatedAt: number
+  txHash: string | null; explorerUrl: string | null; approvalTxHash: string | null; providerRequestId: string | null
+  /** Steps handed to a network, in order (reset, approval, swap, deposit). */
+  handed: string[]
+  confirmations: number; finalized: boolean; destination: SwapDestination | null; error: string | null
+}
+export interface WalletState { version: 2; config: WalletConfig; transactions: AgentTx[]; legacy: LegacyRecord[]; swaps: AgentSwap[] }
 
 /** Token details resolved on chain, never taken from the agent. */
 export interface TokenInfo { address: string; decimals: number; symbol: string }
@@ -68,24 +88,35 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const raw = (v: unknown) => typeof v === 'string' && /^[0-9]{1,78}$/.test(v)
 /** Records that block the next send on the same chain. */
 export const unresolved = (t: AgentTx) => t.state === 'signing' || t.state === 'unknown' || (t.state === 'submitted' && t.path === 'strict')
+/** Swaps that block the next send or swap on their source chain. */
+export const swapUnresolved = (s: AgentSwap) => s.state === 'signing' || s.state === 'unknown'
+/** One unresolved operation (send or swap) per chain blocks the next one on that chain. */
+export function chainBusy(s: WalletState, chain: string): boolean {
+  return s.transactions.some(t => t.chain === chain && unresolved(t)) || s.swaps.some(w => w.fromChain === chain && swapUnresolved(w))
+}
 
 export function initialState(): WalletState {
-  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null }, transactions: [], legacy: [] }
+  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null }, transactions: [], legacy: [], swaps: [] }
 }
 
 /** Revision 3 state (Sepolia payouts with caps) → revision 4. Payout addresses stay as EVM shortcuts; caps are dropped. */
 export function migrateState(loaded: Record<string, unknown>): { state: WalletState; migrated: boolean } {
-  if (loaded.version === 2) return { state: loaded as unknown as WalletState, migrated: false }
+  if (loaded.version === 2) {
+    // Phase 1 state has no swap journal; an absent list is an empty one.
+    if (loaded.swaps === undefined) return { state: { ...(loaded as unknown as WalletState), swaps: [] }, migrated: true }
+    return { state: loaded as unknown as WalletState, migrated: false }
+  }
   const old = loaded as { version?: number; config?: { payouts?: Array<{ id: string; label: string; address: string }>; stopped?: boolean; stoppedReason?: string | null }; transactions?: Array<Record<string, unknown>> }
   if (old.version !== 1 || !old.config || !Array.isArray(old.transactions)) throw new Error('Invalid agent wallet state.')
   const payouts = (old.config.payouts ?? []).map(p => ({ id: p.id, label: p.label, family: 'evm' as const, address: p.address }))
   const legacy = old.transactions.map(t => ({ requestId: String(t.requestId), to: String(t.to), valueRaw: String(t.valueRaw), state: String(t.state),
     txHash: typeof t.txHash === 'string' ? t.txHash : null, createdAt: Number(t.createdAt) || 0 }))
-  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null }, transactions: [], legacy }, migrated: true }
+  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null }, transactions: [], legacy, swaps: [] }, migrated: true }
 }
 
 export function validateState(s: WalletState): void {
-  if (!s || s.version !== 2 || !s.config || !Array.isArray(s.transactions) || s.transactions.length > MAX_TX || !Array.isArray(s.legacy)) throw new Error('Invalid agent wallet state.')
+  if (!s || s.version !== 2 || !s.config || !Array.isArray(s.transactions) || s.transactions.length > MAX_TX || !Array.isArray(s.legacy)
+    || !Array.isArray(s.swaps) || s.swaps.length > MAX_TX) throw new Error('Invalid agent wallet state.')
   const c = s.config
   if (typeof c.stopped !== 'boolean' || !Array.isArray(c.payouts) || c.payouts.length > MAX_PAYOUTS
     || c.payouts.some(p => !p || typeof p.id !== 'string' || typeof p.label !== 'string' || !FAMILIES.includes(p.family) || typeof p.address !== 'string')) throw new Error('Invalid agent wallet config.')
@@ -95,6 +126,13 @@ export function validateState(s: WalletState): void {
       || !STATES.includes(t.state) || !raw(t.amountRaw) || typeof t.to !== 'string' || (t.txHash !== null && typeof t.txHash !== 'string')
       || !['strict', 'one-step'].includes(t.path)) throw new Error('Invalid transaction record.')
     ids.add(t.id); requests.add(t.requestId)
+  }
+  for (const w of s.swaps) {
+    if (!w || typeof w.id !== 'string' || ids.has(w.id) || typeof w.requestId !== 'string' || requests.has(w.requestId) || typeof w.quoteId !== 'string'
+      || !AGENT_CHAINS.some(c => c.id === w.fromChain) || !AGENT_CHAINS.some(c => c.id === w.toChain) || !STATES.includes(w.state)
+      || !raw(w.sellAmountRaw) || !raw(w.quotedBuyRaw) || typeof w.recipient !== 'string' || (w.txHash !== null && typeof w.txHash !== 'string')
+      || !Array.isArray(w.handed)) throw new Error('Invalid swap record.')
+    ids.add(w.id); requests.add(w.requestId)
   }
 }
 
@@ -112,7 +150,7 @@ export class SendEngine {
     const { state: loaded, migrated } = migrateState(this.vault.readState())
     validateState(loaded)
     let changed = migrated
-    for (const t of loaded.transactions) {
+    for (const t of [...loaded.transactions, ...loaded.swaps]) {
       if (t.state === 'preparing') { t.state = 'failed'; t.error = 'Interrupted before signing. Nothing was sent.'; changed = true }
       if (t.state === 'signing') { t.state = 'unknown'; t.error = 'Interrupted while signing or sending. Check the chain; never resend.'; changed = true }
     }
@@ -156,14 +194,22 @@ export class SendEngine {
     return copy(payouts)
   }
 
-  private async exclusive<T>(op: () => Promise<T>): Promise<T> {
-    if (this.busy) throw new Error('A send is already in progress. Retry the same requestId shortly.')
+  /** One signing operation (send or swap) at a time. */
+  async exclusive<T>(op: () => Promise<T>): Promise<T> {
+    if (this.busy) throw new Error('A send or swap is already in progress. Retry the same requestId shortly.')
     this.busy = true
     try { return await op() } finally { this.busy = false }
   }
-  private assertRunning(epoch: number): void {
+  isBusy(): boolean { return this.busy }
+  /** Stop epoch at the start of an operation; a Stop during it changes the epoch. */
+  epoch(): number { return this.stopEpoch }
+  assertRunning(epoch: number): void {
     if (this.stopped() || epoch !== this.stopEpoch) throw new Error('The owner stopped the agent wallet.')
   }
+  /** Persist one change to the authenticated state (used by the swap engine). */
+  mutate(change: (s: WalletState) => void): void { this.commit(change) }
+  /** The vault's single path to the seed, for the swap engine. */
+  withSeed<T>(use: (mnemonic: string) => Promise<T>): Promise<T> { return this.vault.withSeed(use) }
 
   /** Agent tool: send native coin or a token on any agent chain. */
   send(input: Record<string, unknown>): Promise<AgentTx> {
@@ -175,6 +221,7 @@ export class SendEngine {
       const assetArg = input.asset === undefined || input.asset === null || input.asset === '' || input.asset === 'native' ? null : agentText(input.asset, 'asset', 128)
       const amount = typeof input.amount === 'string' ? input.amount : ''
       const prior = this.load().transactions.find(t => t.requestId === requestId)
+      if (this.load().swaps.some(w => w.requestId === requestId)) throw new Error('requestId already describes a swap. Use a new requestId.')
       if (prior) {
         const sameIntent = prior.chain === chain.id && prior.amount === amount && same(prior.asset ?? '', assetArg ?? '')
           && (input.payoutId !== undefined ? prior.payoutId === input.payoutId : same(prior.to, String(input.to)))
@@ -196,7 +243,7 @@ export class SendEngine {
       if (assetArg && chain.family === 'evm' && !isAddress(assetArg, { strict: false })) throw new Error('asset must be the token contract address.')
       const s = this.load()
       if (s.transactions.length >= MAX_TX) throw new Error('Transaction journal is full. Preserve it.')
-      if (s.transactions.some(t => t.chain === chain.id && unresolved(t))) throw new Error(`A previous ${chain.name} send is not resolved yet. Check it with agent_wallet_action; never resend.`)
+      if (chainBusy(s, chain.id)) throw new Error(`A previous ${chain.name} send or swap is not resolved yet. Check it with agent_wallet_action; never resend.`)
       let token: TokenInfo | null = null
       if (assetArg) {
         try { token = await this.adapters.token(chain, assetArg) } catch (e) { throw new Error(`Token details unavailable: ${message(e)}`) }
@@ -282,8 +329,15 @@ export class SendEngine {
    * Owner-only (passphrase checked by the caller): mark an unresolved record as
    * not sent, after the owner checked the chain. Unblocks that chain. Kept in the journal.
    */
-  resolve(requestId: unknown): AgentTx {
+  resolve(requestId: unknown): AgentTx | AgentSwap {
     const id = agentText(requestId, 'requestId', 80)
+    const swap = this.load().swaps.find(w => w.requestId === id)
+    if (swap) {
+      if (!swapUnresolved(swap)) throw new Error('No unresolved swap with that requestId.')
+      if (this.busy) throw new Error('A send or swap is in progress. Try again in a moment.')
+      this.commit(s => { const w = s.swaps.find(x => x.id === swap.id)!; w.state = 'failed'; w.error = 'Owner checked the chain and marked this swap as not sent.'; w.updatedAt = this.now() })
+      return copy(this.load().swaps.find(w => w.id === swap.id)!)
+    }
     const tx = this.load().transactions.find(t => t.requestId === id)
     if (!tx || !unresolved(tx)) throw new Error('No unresolved send with that requestId.')
     if (this.busy) throw new Error('A send is in progress. Try again in a moment.')

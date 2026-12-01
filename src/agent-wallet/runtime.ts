@@ -9,6 +9,8 @@ import { agentArgs } from '../main/agent-access-core'
 import type { WalletAccess } from './core'
 import { AGENT_CHAINS, ownAddress } from './chains'
 import { SendEngine, initialState, unresolved, type Adapters } from './engine'
+import { SwapEngine, swapView, type SwapCore } from './swaps'
+import { liveSwapCore } from './swaps-live'
 import { chainAdapters } from './adapters'
 import { readHoldings, type Fetchers, type Holdings } from './reads'
 import { AgentWalletVault } from './vault'
@@ -28,12 +30,18 @@ const HOLDINGS_TTL = 20_000
 
 export class AgentWalletRuntime {
   readonly engine: SendEngine
+  readonly swaps: SwapEngine
   private error: string | null = null
   private opening: Promise<void> | null = null
   private cache: { at: number; value: Promise<Holdings> } | null = null
 
-  constructor(readonly vault: AgentWalletVault, adapters: Adapters = chainAdapters(), private fetchers?: Fetchers, private now: () => number = Date.now) {
+  constructor(readonly vault: AgentWalletVault, adapters: Adapters = chainAdapters(), private fetchers?: Fetchers, private now: () => number = Date.now,
+    swapCore: SwapCore = liveSwapCore()) {
     this.engine = new SendEngine(vault, adapters, now)
+    this.swaps = new SwapEngine(this.engine, swapCore, () => {
+      const a = this.vault.addresses()
+      return { evm: a.evm, solana: a.solana, cardano: a.cardano, accountIndex: 0, all: this.addressMap() }
+    }, now)
   }
 
   /** Open an existing wallet once. Any failure leaves signing disabled with a clear reason. */
@@ -72,9 +80,15 @@ export class AgentWalletRuntime {
       stopped: () => { this.ready(); return this.engine.stopped() },
       settings: () => { this.ready(); const c = this.engine.snapshot().config; return { payouts: c.payouts, stoppedReason: c.stoppedReason } },
       holdings: () => this.holdings(),
-      history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy } },
+      history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy, swaps: s.swaps } },
       send: async args => { this.ready(); const tx = await this.engine.send(args); this.cache = null; return tx },
-      action: async args => { this.ready(); return this.engine.action(args) },
+      quote: async args => { this.ready(); return this.swaps.quote(args) },
+      swap: async args => { this.ready(); const w = await this.swaps.swap(args); this.cache = null; return w },
+      action: async args => {
+        this.ready()
+        const swap = await this.swaps.action(String(args.requestId ?? ''))
+        return swap ?? this.engine.action(args)
+      },
     }
   }
 
@@ -90,6 +104,7 @@ export class AgentWalletRuntime {
           payouts: s.config.payouts, stopped: this.engine.stopped(), stoppedReason: s.config.stoppedReason,
           sends: s.transactions.slice(-30).reverse().map(t => ({ requestId: t.requestId, chain: t.chain, to: t.to, amountRaw: t.amountRaw, decimals: t.decimals, symbol: t.symbol,
             state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt, unresolved: unresolved(t) })),
+          swaps: s.swaps.slice(-30).reverse().map(swapView),
           legacy: s.legacy.length }
       },
       holdings: () => this.holdings(),

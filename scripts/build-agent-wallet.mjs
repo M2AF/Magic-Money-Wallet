@@ -45,6 +45,21 @@ export const AGENT_SEAMS = {
   'src/main/monero-pure': 'src/agent-wallet/seams/privacy.ts',
 }
 
+/**
+ * Seams applied to ONE importer only: the swap executor's network submissions go
+ * through the agent's swap gate (src/agent-wallet/swap-gate.ts), so Stop and the
+ * exact-approval guard sit in front of every transaction a swap sends. Other
+ * importers (the send adapters) keep the real modules. Keyed by importer, then by
+ * the import specifier exactly as written.
+ */
+export const AGENT_SCOPED_SEAMS = {
+  'src/main/swap-executor.ts': {
+    './tx-sender': 'src/agent-wallet/seams/swap-tx-sender.ts',
+    './cardano-cip30': 'src/agent-wallet/seams/swap-cip30.ts',
+    '@solana/web3.js': 'src/agent-wallet/seams/swap-solana.ts',
+  },
+}
+
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const posix = p => p.split('\\').join('/')
 
@@ -52,6 +67,12 @@ const posix = p => p.split('\\').join('/')
 export const agentSeamPlugin = {
   name: 'agent-wallet-seams',
   setup(b) {
+    b.onResolve({ filter: /.*/ }, args => {
+      if (!args.importer) return undefined
+      const scoped = AGENT_SCOPED_SEAMS[posix(relative(root, args.importer))]
+      const seam = scoped && Object.hasOwn(scoped, args.path) ? scoped[args.path] : undefined
+      return seam ? { path: join(root, seam) } : undefined
+    })
     b.onResolve({ filter: /^\.{1,2}\// }, args => {
       if (!args.importer) return undefined
       const target = posix(relative(root, resolve(dirname(args.importer), args.path))).replace(/\.(ts|js)$/, '')
@@ -87,6 +108,13 @@ export async function generateAgentWallet() {
   const imports = Object.values(result.metafile.inputs).flatMap(i => i.imports.map(x => x.path))
   const violations = [...inputs, ...imports.map(posix)].filter(p => FORBIDDEN.some(re => re.test(p)) || p === 'electron')
   if (violations.length) throw new Error(`Agent wallet bundle breaks isolation: ${[...new Set(violations)].join(', ')}`)
+  // A bundled swap executor without its gate seams could reach a network ungated.
+  for (const [importer, seams] of Object.entries(AGENT_SCOPED_SEAMS)) {
+    if (!inputs.includes(importer)) continue
+    const graph = result.metafile.inputs[importer]?.imports.map(x => posix(x.path)) ?? []
+    const missing = Object.values(seams).filter(seam => !graph.includes(seam))
+    if (missing.length) throw new Error(`Agent wallet bundle: ${importer} is missing its seams: ${missing.join(', ')}`)
+  }
   const sources = {}
   for (const input of inputs) sources[input] = sha256(readFileSync(join(root, input)))
   const header = [
