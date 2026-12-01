@@ -216,3 +216,13 @@
 ### 2026-12-01T18:55-04:00 · claude · handoff · 2907bdd (claude/agent-wallet-nebula) dirty 3
 - scoped lease: rev4-phase2-swaps
 - Phase 2 done locally; lease released.
+
+### 2026-12-01T19:28-04:00 · claude · claim · 09ecc11 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-doge-receipt: Dogecoin send receipt check (QA blocker O03)
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:28-04:00
+
+### 2026-12-01T19:31-04:00 · claude · handoff · f5a01a7 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-doge-receipt
+- Dogecoin receipt check committed 3568c57/f5a01a7 (not pushed). Local: typecheck exit0; npm test 3268 pass 5 skip; build+check:agent-wallet ok; live read-only receipt of public DOGE tx confirmed (exact) / unknown (amount+1). GitHub CI: pending (unpushed). QA O03 code blocker cleared; O02 Tron unchanged by owner decision.
+- next: Codex: update QA O03 note and F01 swap rows; update Gemma skill for 0.5.0 swap tools.
