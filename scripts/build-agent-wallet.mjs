@@ -9,13 +9,19 @@
  * The manifest records the SHA-256 of every bundled source and of the bundle,
  * following scripts/build-swap-core.mjs.
  *
- * Isolation gate: the add-on must not contain Electron or the Magic Money vault
- * and settings code. Any bundled input matching FORBIDDEN fails the build.
+ * The add-on is the wallet core's fifth target (docs/AGENT-WALLET.md, revision 4):
+ * AGENT_SEAMS swaps the core's storage and privacy modules for the add-on's own
+ * (src/agent-wallet/seams/), the way vite.extension.config.ts and
+ * vite.capacitor.shared.ts alias them for the other targets.
+ *
+ * Isolation gate: the add-on must not contain Electron, the Magic Money vault
+ * (secure-store, crypto-vault), the real wallet-core, the privacy chains or any
+ * UI target. Any bundled input matching FORBIDDEN fails the build.
  */
 import { build, version as esbuildVersion } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -26,11 +32,34 @@ export const MANIFEST = 'agent-wallet.manifest.json'
 export const FORBIDDEN = [
   /(^|\/)node_modules\/electron\//,
   /^src\/(renderer|preload|extension|capacitor|ios)\//,
-  /^src\/main\/(secure-store|crypto-vault|chain-config|chrome-store|capacitor-store)\b/,
+  /(^|\/)node_modules\/(monero-ts|@midnight-ntwrk)\//,
+  /^src\/main\/(secure-store|crypto-vault|wallet-core|chrome-store|capacitor-store|midnight[^/]*|monero[^/]*|zcash[^/]*)\.ts$/,
 ]
+/** src/main module (no extension) -> the add-on's replacement. Applied to every importer. */
+export const AGENT_SEAMS = {
+  'src/main/secure-store': 'src/agent-wallet/seams/secure-store.ts',
+  'src/main/wallet-core': 'src/agent-wallet/seams/wallet-core.ts',
+  'src/main/midnight': 'src/agent-wallet/seams/privacy.ts',
+  'src/main/monero': 'src/agent-wallet/seams/privacy.ts',
+  'src/main/zcash': 'src/agent-wallet/seams/privacy.ts',
+  'src/main/monero-pure': 'src/agent-wallet/seams/privacy.ts',
+}
 
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const posix = p => p.split('\\').join('/')
+
+/** esbuild plugin: route the core's seam modules to the add-on's own, by resolved path from any importer. */
+export const agentSeamPlugin = {
+  name: 'agent-wallet-seams',
+  setup(b) {
+    b.onResolve({ filter: /^\.{1,2}\// }, args => {
+      if (!args.importer) return undefined
+      const target = posix(relative(root, resolve(dirname(args.importer), args.path))).replace(/\.(ts|js)$/, '')
+      const seam = AGENT_SEAMS[target]
+      return seam ? { path: join(root, seam) } : undefined
+    })
+  },
+}
 
 export async function generateAgentWallet() {
   const result = await build({
@@ -45,6 +74,12 @@ export async function generateAgentWallet() {
     legalComments: 'none',
     charset: 'utf8',
     external: ['electron'],
+    plugins: [agentSeamPlugin],
+    // Some dependencies (@solana/web3.js and friends) are CJS and require() Node
+    // built-ins; an ESM bundle has no require() unless one is created.
+    // Deprecation notices from dependencies (punycode) must not reach stderr, where
+    // Nebula reads the page URL line.
+    banner: { js: "import { createRequire as __agentCreateRequire } from 'node:module'; const require = __agentCreateRequire(import.meta.url); process.noDeprecation = true;" },
     // Keep manifest paths repo-relative when node_modules is a link (worktrees).
     preserveSymlinks: true,
   })
