@@ -145,3 +145,11 @@
 - scoped lease agent-wallet: Nebula agent wallet: design doc (gap analysis vs Agent Access), phase 1 awaits approval
 - resources: checkout/c:/tmp/mmw-agent, docs/agent-wallet.md
 - until: 2026-12-01T06:08-04:00
+
+### 2026-12-01T02:17-04:00 · claude · checkpoint · 681ece3 (claude/agent-wallet-nebula) dirty 2
+- AGENT-WALLET.md revision 3: agent wallet is a separate Nebula add-on service (own key and data folder, stdio MCP, local page in a Nebula tab, display-only cursor, opt-in install, safe uninstall). Rev 2 approved by owner; rev 3 awaits approval. In-app phase 1 (wallet_agent_* read tools + Testnet-only pairing) parked on claude/agent-access-inapp-phase1 (89b13d7): typecheck exit0, npm test 198 files pass; Electron e2e NOT run. No signing/key code. Fresh worktree needs LF for resources/agent-access.mjs and scripts/build-swap-core.mjs.
+- next: Owner approves rev 3 (D1 key sealing, D2 release signing key, D3 default limits), then build phase 1: src/agent-wallet read-only MCP + page + build:agent-wallet bundle.
+
+### 2026-12-01T02:17-04:00 · claude · handoff · 681ece3 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: agent-wallet
+- Design rev 3 committed; awaiting owner approval before phase 1 code.
