@@ -140,3 +140,8 @@
 - Picked up 0.11.3. Main CI was red on 6e982a1 (19 failures) because CI/Release ran `verify:ci`, which builds the desktop app BEFORE e2e on Linux, so the Electron specs (Windows electron.exe, Hello stubs) stopped self-skipping. Restored CI/Release to: typecheck, unit, extension e2e `--workers=1` BEFORE any build, critical audit (CI then builds). AGENTS.md corrected: `verify:ci` is a LOCAL Windows gate, never the workflow step.
 - Real bug fixed: Sappy Seals `.portfolio-controls-region` (margin-top:-32px) intercepted clicks on the header toolbar (Settings). Region now pointer-events:none with its non-seal children re-enabled. The old "Sappy Settings/Cancel timeout" was this bug, not load.
 - Local verify:ci exit 0 (2934 unit, 111 e2e, audit). nft-gallery mosaic full-page screenshot crashed once (5.5s, page closed); 16/16 reruns pass — rare Chromium screenshot crash, CI retries cover it.
+
+### 2026-12-01T02:08-04:00 · claude · claim · e58e1f2 (claude/agent-wallet-nebula) clean
+- scoped lease agent-wallet: Nebula agent wallet: design doc (gap analysis vs Agent Access), phase 1 awaits approval
+- resources: checkout/c:/tmp/mmw-agent, docs/agent-wallet.md
+- until: 2026-12-01T06:08-04:00
