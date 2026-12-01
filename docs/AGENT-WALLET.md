@@ -1,9 +1,9 @@
 # Agent wallet for Nebula
 
-Status: **design, revision 3, awaiting the owner's approval.** Revision 2
-(agent signs its own transactions) was approved on 2026-12-01. Revision 3 moves
-the agent wallet out of the Magic Money desktop app into a separate add-on
-service that runs with Nebula. No agent key, signing or limit code exists yet.
+Status: **revision 3 approved by the owner on 2026-12-01, with decisions D1–D3
+as recommended. Phase 1 (read-only service) is implemented in
+`src/agent-wallet/`; phases 2 to 4 and the Nebula step are not.** No agent
+key, signing or limit-enforcement code exists yet.
 
 ## Goal
 
@@ -122,6 +122,19 @@ a later and separate step.**
   export a key backup (passphrase or Windows Hello). Only after an empty
   balance or a confirmed backup is the data folder removed.
 
+## Running phase 1 by hand
+
+```powershell
+npm run build:agent-wallet
+node dist-agent-wallet/agent-wallet.mjs --data-dir "C:/absolute/path/agent-wallet-data"
+```
+
+stdout carries MCP only. The page URL is printed once on stderr as
+`{"agentWallet":"page","url":"http://127.0.0.1:PORT/TOKEN/"}`; it contains a
+per-launch secret, so Nebula opens it and never logs it. Optional theme query
+parameters `bg`, `fg`, `accent`, `muted` accept `#rrggbb` only. `--no-page`
+runs MCP without the page. The process exits when stdin closes.
+
 ## Limits enforced before every signature
 
 All checks run in the service after any asynchronous work, immediately before
@@ -207,10 +220,17 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
 
 ## Phasing
 
-- **Phase 1 (read-only, no key, no signing):** `src/agent-wallet/` skeleton,
-  stdio MCP server with the read-only tools (reporting "no agent wallet yet"
-  until phase 2), the local page with an empty state and the event stream,
-  `build:agent-wallet` bundle with drift check, tests. No key generation.
+- **Phase 1 (read-only, no key, no signing), done:** `src/agent-wallet/`
+  (`core.ts` tools, argument checks, 60 calls/minute, display events;
+  `mcp.ts` stdio MCP; `http.ts` + `page.ts` local page, `state` and SSE
+  `events`; `main.ts` entry). The read tools report "no agent wallet yet";
+  `agent_wallet_limits` returns the D3 defaults marked inactive. All page
+  buttons are disabled. `npm run build:agent-wallet` writes
+  `dist-agent-wallet/agent-wallet.mjs` plus a source-hash manifest and fails
+  if Electron, the renderer or the vault/settings modules reach the bundle;
+  `npm run check:agent-wallet` detects a stale bundle. Tests:
+  `src/agent-wallet/{core,http,bundle}.test.ts`, including running the real
+  bundle over stdio. No key generation.
 - **Phase 2 (key and payouts, own security review):** sealed key, owner
   passphrase/Hello, config integrity, journal, Stop, caps, payout allowlist,
   `agent_wallet_payout` on testnet.

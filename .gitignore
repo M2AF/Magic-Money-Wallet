@@ -5,6 +5,7 @@ dist/
 dist-extension/
 dist-capacitor/
 dist-ios/
+dist-agent-wallet/
 coverage/
 playwright-report/
 test-results/

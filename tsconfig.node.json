@@ -20,6 +20,7 @@
     "src/shared/nft-media.ts",
     "electron-vite.config.*",
     "src/main/**/*",
+    "src/agent-wallet/**/*",
     "src/preload/**/*",
     // Named file, not "src/shared/**/*": the rest of src/shared is browser code
     // (passkey-shim reaches for navigator.credentials) and would not compile

@@ -153,3 +153,8 @@
 ### 2026-12-01T02:17-04:00 · claude · handoff · 681ece3 (claude/agent-wallet-nebula) dirty 3
 - scoped lease: agent-wallet
 - Design rev 3 committed; awaiting owner approval before phase 1 code.
+
+### 2026-12-01T02:18-04:00 · claude · claim · 91c81fb (claude/agent-wallet-nebula) dirty 1
+- scoped lease agent-wallet-p1: Agent wallet add-on phase 1: read-only service, MCP, page, bundle
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T06:18-04:00
