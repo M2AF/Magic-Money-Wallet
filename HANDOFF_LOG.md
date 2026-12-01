@@ -167,3 +167,8 @@
 ### 2026-12-01T02:26-04:00 · claude · handoff · 13d9634 (claude/agent-wallet-nebula) dirty 4
 - scoped lease: agent-wallet-p1
 - Phase 1 committed; awaiting owner review.
+
+### 2026-12-01T02:53-04:00 · claude · verify · 221a36c (claude/agent-wallet-nebula) dirty 3
+- verified: npm run typecheck exit0; npm test 204 files 2979 pass (fresh-worktree LF normalization of resources/agent-access.mjs and scripts/build-swap-core.mjs, no content diff); src/agent-wallet 50 tests incl. real DPAPI round trip with command-line check and the real bundle over stdio; real runtime manual check: create via DPAPI, live Sepolia balance read, limits, Stop persisted across restart, payout refused while stopped; page at desktop and 375px. Electron e2e not run (no desktop code changed). GitHub CI pending (unpushed).
+- Agent wallet add-on phase 2 committed 221a36c: DPAPI-direct key protection (owner rules: stdin/stdout only, fixed script, add-on entropy, fail closed), separate seed vault with HMAC state, PBKDF2 owner passphrase, Stop, Sepolia ETH payouts within caps to owner payout ids. Testnet only, no external security review, no live payout signed.
+- next: Owner review of phase 2, then optional small live Sepolia payout test by the owner; phase 3 swaps; Nebula add-on host step; D2 release signing key.
