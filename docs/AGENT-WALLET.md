@@ -1,11 +1,12 @@
 # Agent wallet for Nebula
 
 Status: **revision 3 approved by the owner on 2026-12-01. D1 was changed by the
-owner to Windows DPAPI called directly (see "Key protection"); D3 as
-recommended; D2 open. Phase 1 (read-only service) and phase 2 (agent key,
-owner controls, Stop, limits and Sepolia ETH payouts) are implemented in
-`src/agent-wallet/`. Phases 3 and 4 and the Nebula step are not.** Phase 2
-is testnet only and has had no external security review.
+owner to Windows DPAPI called directly (see "Key protection"); D2 is a new
+Ed25519 add-on key; D3 as recommended. Phase 1 (read-only service), phase 2
+(agent key, owner controls, Stop, limits and Sepolia ETH payouts) and the
+Nebula add-on host are implemented. Phases 3 and 4 are not.** Nebula cannot
+install the add-on until the owner generates the signing key and pins its
+public key. Phase 2 is testnet only and has had no external security review.
 
 ## Goal
 
@@ -309,9 +310,50 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
   checks, breaker valuation, `agent_wallet_swap` on testnet; cursor targets
   for each tool.
 - **Phase 4 (mainnet):** owner opt-in per chain after small real-funds tests.
-- **Nebula step (Nebula repo, after phase 1 is reviewed):** Add-ons settings,
-  signed download and checksum check, tab, launcher, connector card, cursor
-  overlay, safe uninstall.
+- **Nebula step, done (Nebula branch `claude/eager-hawking-c8e3c5`, commit
+  `8014ca6`):**
+  - **Settings › Add-ons → Install Agent Wallet…** takes a signed release
+    folder, verifies the Ed25519 signature against the key pinned in
+    `addons.mjs` and the bundle SHA-256, and copies the bundle into
+    `<userData>/addons/agent-wallet/app`. Wallet data lives apart in
+    `addons/agent-wallet-data`, so updates keep the wallet.
+  - **After install:** the Agent Wallet masthead button, the tab (the
+    service page in a view locked to its per-launch origin, in the harness
+    colours) and the `agent-wallet` stdio connector appear. Before install,
+    none of them exist.
+  - **Start-up check:** before any connector starts, Nebula matches the
+    connector to the installed add-on; a missing or changed bundle is never
+    launched.
+  - **Page address:** read from the service's stderr and redacted from every
+    error message.
+  - **Uninstall:** removes the tab and the connector. It deletes the wallet
+    folder only when no wallet exists, the balance is zero, or the owner
+    confirms they paid out or saved the seed; otherwise it can keep the files.
+  - **Cursor:** the page draws the agent cursor itself; Nebula adds no
+    overlay.
+  - **Download:** from GitHub Releases is later (owner decision); install
+    takes a local folder for now.
+- **Service lock:** one service per data folder (`lock.ts`), so a reconnect
+  can never run two copies with separate payout journals.
+
+## Releasing the add-on
+
+```powershell
+npm run build:agent-wallet
+node scripts/agent-wallet-release.mjs sign --key "C:/PRIVATE/agent-wallet-signing.key.pem"
+node scripts/agent-wallet-release.mjs verify --public-key "<base64 public key>"
+```
+
+`dist-agent-wallet/` is then the release folder Nebula installs from. First
+time only:
+
+```powershell
+node scripts/agent-wallet-release.mjs keygen --out "C:/PRIVATE"
+```
+
+keygen refuses any folder inside a git checkout and never overwrites a key.
+Pin the printed public key in Nebula's `addons.mjs` (`agentWalletPublicKey`).
+Until it is pinned, Nebula refuses to install anything.
 
 ## Open decisions
 
@@ -319,9 +361,10 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
   PowerShell over stdin/stdout, with add-on entropy (see "Key protection").
   This replaces the earlier Nebula `safeStorage` recommendation, which needed
   a Nebula channel that does not exist.
-- **D2 Release signing.** Which key signs the add-on release (for example the
-  existing release signing used for Magic Money, or a new add-on key whose
-  public key is pinned in Nebula).
+- **D2 Release signing, decided 2026-12-01:** a new Ed25519 add-on key made
+  by the owner with `agent-wallet-release.mjs keygen`. Only its public key is
+  pinned in Nebula. Install is from a local signed folder now, and from
+  GitHub Releases later.
 - **D3 Default limits.** Proposed testnet defaults: per-trade 10% of funded
   value, daily 30%, breaker at 20% drawdown.
 
