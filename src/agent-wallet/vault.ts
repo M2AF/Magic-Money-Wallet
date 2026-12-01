@@ -6,8 +6,8 @@
  *   state.json  config + payout journal, authenticated with an HMAC whose key is
  *               derived from the seed (so a file edit cannot widen limits or reset caps)
  *
- * The seed is unsealed once at open (to derive the address and MAC key) and again
- * inside each signing call. The signing key is never kept between calls.
+ * The seed is unsealed once at open (to derive the addresses and MAC key) and again
+ * inside each signing call (`withSeed`). Neither the seed nor any key is kept between calls.
  */
 import * as nodeFs from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { getAddress, type Hex } from 'viem'
 import { readJsonObjectFile, writeJsonObjectFileAtomic, type JsonMapFs } from '../main/atomic-json-map-file'
 import type { Sealer } from './dpapi'
+import { deriveAddresses, type WalletAddresses } from './seams/wallet-core'
 
 const pbkdf2Async = promisify(pbkdf2)
 export const PBKDF2_ITERATIONS = 600_000
@@ -47,6 +48,7 @@ export class AgentWalletVault {
   readonly statePath: string
   private macKey: Buffer | null = null
   private address_: string | null = null
+  private addresses_: WalletAddresses | null = null
   private failures = 0
   private lockedUntil = 0
 
@@ -57,6 +59,8 @@ export class AgentWalletVault {
   exists(): boolean { return this.fs.existsSync(this.keyPath) }
   isOpen(): boolean { return !!this.macKey }
   address(): string { if (!this.address_) throw new Error('Agent wallet is not open.'); return this.address_ }
+  /** Public addresses on every agent chain (same derivation as the desktop wallet, account 1). */
+  addresses(): WalletAddresses { if (!this.addresses_) throw new Error('Agent wallet is not open.'); return { ...this.addresses_ } }
 
   /** First run. Refuses if any wallet file is already present: existing files are evidence and are never overwritten. */
   async create(passphrase: unknown, initialState: unknown): Promise<string> {
@@ -70,9 +74,10 @@ export class AgentWalletVault {
     const check = await this.sealer.unseal(sealed)
     try { if (check.toString('utf8') !== mnemonic) throw new Error('Key protection self-check failed. Nothing was written.') } finally { check.fill(0) }
     const { address } = deriveEvm(mnemonic)
+    const addresses = await deriveAddresses(mnemonic)
     const salt = randomBytes(16)
     const hash = await pbkdf2Async(pass, salt, PBKDF2_ITERATIONS, 32, 'sha256')
-    this.macKey = macKeyFor(mnemonic); this.address_ = address
+    this.macKey = macKeyFor(mnemonic); this.address_ = address; this.addresses_ = addresses
     // Key file last: exists() means the wallet is complete.
     this.writeState(initialState)
     writeJsonObjectFileAtomic(this.fs, this.dir, this.ownerPath, { version: 1, kdf: 'pbkdf2-sha256', iterations: PBKDF2_ITERATIONS, salt: salt.toString('base64'), hash: hash.toString('base64'), address })
@@ -90,6 +95,7 @@ export class AgentWalletVault {
       const mnemonic = plain.toString('utf8')
       const { address } = deriveEvm(mnemonic)
       if (getAddress(key.address) !== address) throw new Error('Agent key does not match its recorded address.')
+      this.addresses_ = await deriveAddresses(mnemonic)
       this.macKey = macKeyFor(mnemonic); this.address_ = address
     } finally { plain.fill(0) }
     this.readState() // authenticate now, not at first use
@@ -110,15 +116,19 @@ export class AgentWalletVault {
     writeJsonObjectFileAtomic(this.fs, this.dir, this.statePath, { version: 1, body, mac: createHmac('sha256', this.macKey).update(body).digest('hex') })
   }
 
-  /** Unseal, derive and hand the key to `use` for one signing operation. The key is not retained. */
-  async withSigningKey<T>(use: (privateKey: Hex, address: string) => Promise<T>): Promise<T> {
+  /**
+   * Unseal the agent's seed for one signing operation and hand it to `use`.
+   * The identity is checked against the opened wallet first; nothing is retained.
+   * This is the only path from the sealed key to a signer.
+   */
+  async withSeed<T>(use: (mnemonic: string) => Promise<T>): Promise<T> {
     const key = readJsonObjectFile(this.fs, this.keyPath)
     if (typeof key.sealed !== 'string') throw new Error('Agent key file is invalid.')
     const plain = await this.sealer.unseal(Buffer.from(key.sealed, 'base64'))
-    let derived: { address: string; privateKey: Hex }
-    try { derived = deriveEvm(plain.toString('utf8')) } finally { plain.fill(0) }
-    if (derived.address !== this.address()) throw new Error('Signing identity mismatch.')
-    return use(derived.privateKey, derived.address)
+    let mnemonic: string
+    try { mnemonic = plain.toString('utf8') } finally { plain.fill(0) }
+    if (deriveEvm(mnemonic).address !== this.address()) throw new Error('Signing identity mismatch.')
+    return use(mnemonic)
   }
 
   /** Owner check with a slow KDF and a lockout after repeated failures. */
