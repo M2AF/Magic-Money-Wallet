@@ -6,6 +6,7 @@
  *   Cardano ADA src/main/agent-native-cardano.ts (pure-ADA inputs, exact outputs, finite TTL)
  *   Bitcoin BTC P2WPKH from the native SegWit address only (src/main/bitcoin.ts helpers)
  * One-step (the core's send functions): Solana SPL tokens, Tron TRX, Dogecoin DOGE.
+ * Dogecoin sends have a read-only receipt check (BlockCypher); Tron sends do not.
  */
 import { Connection, PublicKey } from '@solana/web3.js'
 import * as btc from '@scure/btc-signer'
@@ -16,6 +17,7 @@ import { broadcastBitcoin, esploraGet, feePerVByte, fetchBitcoinUtxos, type BtcU
 import { getSplMintInfo } from '../../main/spl-transfer'
 import { estimateSolanaFee, sendSolanaTransaction, sendTronTransaction, sendDogecoinTransaction, estimateTronFee, estimateDogecoinFee } from '../../main/tx-sender'
 import { heliusRpcUrl } from '../../main/api-proxy'
+import { DOGE_API_BASE } from '../../main/chain-config'
 import type { NativeTransaction, NativePlan } from '../../shared/agent-native'
 import { getBitcoinKey } from '../seams/wallet-core'
 import { AGENT_CONFIG } from '../seams/secure-store'
@@ -184,10 +186,47 @@ export function tronAdapter(): OneStepAdapter {
     async send(tx, _from, mnemonic) { const r = await sendTronTransaction(mnemonic, tx.to, tx.amount, AGENT_CONFIG, 0); return { hash: r.txHash, explorerUrl: r.explorerUrl } },
   }
 }
-export function dogecoinAdapter(): OneStepAdapter {
+/** Confirmations after which a Dogecoin send is reported as finalized (a convention: Dogecoin has no protocol finality). */
+export const DOGE_FINAL_CONFIRMATIONS = 6
+
+/**
+ * Read-only receipt for a Dogecoin send, from the same keyless BlockCypher API
+ * the core sends through. "confirmed" only when the transaction is in a block,
+ * is not a double spend, every input is the agent's own address, the recipient
+ * received exactly the recorded amount and every other output is change back to
+ * the agent. Anything else, or any read failure, is "unknown" (never "failed").
+ */
+export async function dogecoinReceipt(tx: AgentTx, from: string, fetcher: typeof fetch = fetch): Promise<Receipt> {
+  if (!tx.txHash || !/^[0-9a-f]{64}$/i.test(tx.txHash)) return UNKNOWN
+  try {
+    const res = await fetcher(`${DOGE_API_BASE}/txs/${tx.txHash.toLowerCase()}?limit=50`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000) })
+    if (!res.ok) return UNKNOWN
+    const j = await res.json() as {
+      hash?: unknown; block_height?: unknown; confirmations?: unknown; double_spend?: unknown; vout_sz?: unknown
+      inputs?: Array<{ addresses?: unknown }>; outputs?: Array<{ value?: unknown; addresses?: unknown }>
+    }
+    if (typeof j.hash !== 'string' || j.hash.toLowerCase() !== tx.txHash.toLowerCase() || j.double_spend !== false) return UNKNOWN
+    const inputs = Array.isArray(j.inputs) ? j.inputs : [], outputs = Array.isArray(j.outputs) ? j.outputs : []
+    if (!inputs.length || !outputs.length || outputs.length !== j.vout_sz) return UNKNOWN
+    const only = (a: unknown, address: string) => Array.isArray(a) && a.length === 1 && a[0] === address
+    if (!inputs.every(i => only(i.addresses, from))) return UNKNOWN
+    let paid = 0n
+    for (const o of outputs) {
+      if (typeof o.value !== 'number' || !Number.isSafeInteger(o.value) || o.value < 0) return UNKNOWN
+      if (only(o.addresses, tx.to)) paid += BigInt(o.value)
+      else if (!only(o.addresses, from)) return UNKNOWN
+    }
+    if (paid !== BigInt(tx.amountRaw)) return UNKNOWN
+    const confirmations = typeof j.confirmations === 'number' && Number.isSafeInteger(j.confirmations) ? j.confirmations : 0
+    if (typeof j.block_height !== 'number' || j.block_height <= 0 || confirmations < 1) return UNKNOWN
+    return { state: 'confirmed', confirmations, finalized: confirmations >= DOGE_FINAL_CONFIRMATIONS }
+  } catch { return UNKNOWN }
+}
+export function dogecoinAdapter(fetcher: typeof fetch = fetch): OneStepAdapter {
   return {
     kind: 'one-step',
     async prepare(tx, from) { const fee = await estimateDogecoinFee(from, tx.to, tx.amount); return { estimatedFee: cleanText(fee.fee, 40), feeSymbol: 'DOGE' } },
     async send(tx, from, mnemonic) { const r = await sendDogecoinTransaction(mnemonic, from, tx.to, tx.amount, 0); return { hash: r.txHash, explorerUrl: r.explorerUrl } },
+    receipt: (tx, from) => dogecoinReceipt(tx, from, fetcher),
   }
 }
