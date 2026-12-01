@@ -13,6 +13,8 @@
   },
   "include": [
     "src/shared/agent-approval-guard.ts",
+    "src/shared/agent-dapp-trust.ts",
+    "src/shared/app-hub-hosts.ts",
     "src/shared/agent-access.ts",
     "src/shared/agent-execution.ts",
     "src/shared/agent-native.ts",
