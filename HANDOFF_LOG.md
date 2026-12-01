@@ -177,3 +177,19 @@
 - verified: wallet: src/agent-wallet 53 tests, tsc node exit0; cross-repo: wallet sign + Nebula verify on the real 807KB bundle. Nebula: npm test 200 (199 pass, 1 existing skip); live Electron dev run with throwaway profile and test key: install, connector running, tab page rendered (real DPAPI wallet created through page), uninstall removed tab/connector/files, no page errors, page secret absent from Settings.
 - Agent wallet add-on: Ed25519 release signing (scripts/agent-wallet-release.mjs, 94b3f60) + single-instance lock; Nebula add-on host on Nebula branch claude/eager-hawking-c8e3c5 commit 8014ca6 (Settings > Add-ons, signed install, tab, connector, safe uninstall). No key pinned yet: install refuses until owner runs keygen and pins the public key.
 - next: Owner: run keygen, pin public key in Nebula addons.mjs, sign and install; then a small live Sepolia payout. Later: GitHub Releases download, phase 3 swaps.
+
+### 2026-12-01T13:52-04:00 · claude · claim · 57208c6 (claude/agent-wallet-nebula) dirty 2
+- scoped lease aw-p1r4: Agent wallet rev4 phase1: mainnet multi-chain fifth target
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T21:52-04:00
+
+### 2026-12-01T14:18-04:00 · claude · checkpoint · 2d075a1 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: aw-p1r4
+- verified: 2d075a1 (claude/agent-wallet-nebula) dirty 3 | HEAD 2d075a1 local only (EOL-only dirty: resources/agent-access.mjs, scripts/build-swap-core.mjs, not committed): npm run typecheck exit0; npm test 207 files 3000 pass 5 skip; src/agent-wallet 71 tests; build:agent-wallet + check:agent-wallet up to date; real bundle over stdio in bundle.test. GitHub CI: pending (unpushed). verify:ci not run. | 2026-12-01T14:18-04:00
+- Rev4 phase1 done at 2d075a1 (b768d7d seams/fifth target, 07a1a23 send engine+adapters, 9195ad7 tools+page, 2d075a1 docs). Tools: agent_wallet_send replaces payout; agent_wallet_limits renamed agent_wallet_settings; status/addresses/balances/history/quote/action unchanged. Strict: ETH+Monad (native, ERC-20), SOL, ADA, BTC P2WPKH. One-step: 17 other EVM chains, SPL tokens, TRX, DOGE. Polkadot read-only. No live broadcast, no real funds. Screenshots: side-session-notes/local_789cab33.../phase1-shots (1280/375, light/dark, 0px overflow, 0 console errors).
+- next: Owner: sign 0.4.0 release, update Nebula skill tool name limits->settings, then small real-funds test per chain send path before funding. Phase 2 swaps next.
+
+### 2026-12-01T14:18-04:00 · claude · handoff · 2d075a1 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: aw-p1r4
+- Phase 1 rev4 committed locally, not pushed.
+- next: Phase 2 swaps in a new session.
