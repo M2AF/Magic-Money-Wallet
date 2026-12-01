@@ -10,7 +10,8 @@ public key. Phase 2 is testnet only and has had no external security review.
 
 **Revision 4 (owner decisions, 2026-12-01) supersedes the rules below where they
 conflict.** Read this section first. Revision 4 phase 1 (mainnet sends on all
-non-privacy chains, no caps) is implemented but has had no live send; see
+non-privacy chains, no caps) and phase 2 (swaps through the wallet's own routes,
+exact approvals only) are implemented but have had no live send or swap; see
 "Phases".
 
 ## Revision 4: a fully usable agent wallet
@@ -139,6 +140,102 @@ Signing paths, strongest first:
    security review.
 2. **Swaps** through the wallet's own swap routes (`swap-proxy`,
    `swap-executor`, swap safety checks), exact approvals only.
+
+   **Delivered 2026-12-01 (add-on 0.5.0, branch `claude/agent-wallet-nebula`):**
+   - **Reuse, not a fork.** Quotes come from the core's `getSwapQuote` (Worker
+     candidates, keyless LI.FI, Jupiter, Minswap/SundaeSwap/Danogo, NEAR
+     Intents into and out of Cardano, the shared candidate filter and routing
+     policy) with the agent store config. Execution is the core's
+     `bindSwapIntent` + `executeBoundSwap` (policy gate, structural checks,
+     simulation, pinned nonces, Cardano re-validation, settlement sessions);
+     status is the core's `getCrossSwapStatus`. One core change, behaviour
+     preserving for the other four targets: `getSwapQuote` takes an optional
+     `{ refuse }` host rule, applied to each EVM/Solana candidate after the
+     shared safety filter and before route selection. Without it, live quotes
+     showed the core picking Uniswap (Permit2 / `execute` batch router) for
+     ETH↔USDC, which the agent must refuse, hiding the 0x/1inch routes it can
+     sign. No other target passes the option.
+     Swap settlement sessions (hashes and states only) are kept in the add-on's
+     data folder (`swap-sessions.json`), which Cardano orders require.
+   - **Swap gate** (`src/agent-wallet/swap-gate.ts`). The add-on build routes
+     three imports of `src/main/swap-executor.ts` only (`./tx-sender`,
+     `./cardano-cip30`, `@solana/web3.js`) to seams
+     (`AGENT_SCOPED_SEAMS` in `scripts/build-agent-wallet.mjs`), so every
+     transaction a swap hands to a network first passes the gate: the owner's
+     Stop, then "is this a planned step" (the exact approval, its zero reset,
+     the planned swap call or Solana message, or a NEAR Intents deposit of
+     exactly the sell amount), then `checkEvmCall` from
+     `agent-approval-guard.ts` with the exact token, spender and amount. With
+     no active swap the seams refuse. The build fails if the executor is
+     bundled without its seams. Send adapters keep the real modules.
+   - **Exact approvals.** Every provider asks for an unlimited approval; the
+     agent rewrites it to `approve(spender, sell amount)` before binding, and
+     only that is ever signed. The spender must be the contract the swap
+     calls. Routes needing Permit2 or a permit step, opaque batch envelopes
+     (including Uniswap's `execute(bytes,bytes[],uint256)` and `multicall`),
+     `increaseAllowance`, a call to Permit2, or a top-level Solana SPL
+     `Approve`/`ApproveChecked`/`SetAuthority` (checked with
+     `checkSolanaInstructions`) are refused. So Uniswap routes do not work for
+     the agent, as accepted by the owner.
+   - **Tools.** `agent_wallet_quote` {fromChain, toChain, fromToken, toToken,
+     sellAmountRaw, slippageBps} returns an estimate, minimum received, the
+     exact approval (if any), recipient and a `quoteId` (valid 5 minutes,
+     single use), never calldata; refused routes come back as
+     `available:false` with the reason. `agent_wallet_swap` {requestId,
+     quoteId} re-quotes, refuses unless the fresh estimate is no worse than
+     the quoted one beyond `slippageBps` and the fresh route's minimum is
+     within `slippageBps` (+1 bp for provider rounding) of its estimate (so
+     the floor is at most about two slippages below the quote), checks the output goes to the agent's own
+     address on the destination chain (and NEAR Intents names the agent as
+     recipient and refund address), binds and executes. `agent_wallet_action`
+     and `agent_wallet_history` now cover swaps; a swap's `destination` holds
+     the core's delivery evidence (state, measured or provider-reported
+     amount, destination hash), never a figure from the quote. Tokens are
+     `"native"` or an address (EVM contract, Solana mint, curated Cardano
+     unit), never a symbol; curated tokens (`swap-curated-tokens.ts`) are
+     resolved first, others have decimals read on chain. Token and route text
+     passes `cleanText`.
+   - **Safety (same as sends):** requestId idempotency (a swap and a send can
+     never share one); one unresolved operation (send or swap) per chain
+     blocks the next; Stop checked before the fresh quote, before unsealing,
+     inside the seed callback and at every network submission; the record is
+     "signing" before the seed is unsealed, an interrupted swap reloads as
+     unknown; "failed" only when the gate saw no swap transaction leave
+     (exact approvals that did leave are listed in `handed`), anything else
+     uncertain is "unknown", never retried, cleared only by the owner.
+   - **Chains.** Source and destination: the 19 EVM chains, Solana and
+     Cardano (same chain or cross-chain, whatever routes the core offers).
+     Bitcoin, Tron and Dogecoin are not swap chains: the core's swap identity
+     names only EVM, Solana and Cardano addresses.
+   - **Page.** A Swaps list with state, provider, exact-approval marker,
+     delivery evidence and source/destination explorer links. The Swap button
+     is display only; the agent cursor points at it for `agent_wallet_swap`.
+
+   **Live read-only quotes (2026-12-01, through the agent store config and the
+   Worker `api.magicmoney.dev` with only its public client tag; no secret was
+   added; nothing signed):** with the agent's filter, ETH→USDC on Ethereum and
+   Base came from 0x, USDC→ETH on Ethereum from 1inch with an exact approval
+   to the 1inch router, Arbitrum ETH→Base ETH from Relay, and SOL→USDC from
+   Jupiter (for a fresh unfunded address; the public test mnemonics' Solana
+   token accounts have been hijacked on mainnet, which Jupiter rejects). All
+   were accepted by the agent's rules. LI.FI direct was rate limited at the
+   time. ADA→MIN on Cardano returned no usable Minswap/Danogo/Sundae route.
+
+   **Not verified in Phase 2:** no swap was executed or broadcast on any live
+   network and no real funds were used. Execution was tested offline only:
+   the real core executor (EVM path) with intercepted chain I/O and the
+   public Hardhat test mnemonic, plus the gate on its own for Solana.
+   Solana, Cardano and NEAR Intents swaps were never executed, even offline;
+   EVM cross-chain status was tested with a fake status reader. The swap
+   calldata of EVM and Solana routes is the provider's: the core binds,
+   checks and simulates it but does not decode the router's recipient, so
+   "output to the agent's own address" relies on the route's stated
+   recipient (`toAddress`, the taker) plus simulation, except Cardano
+   (validated from the transaction) and NEAR Intents (signed quote terms).
+   Stop is checked immediately before each core send call; the core signs
+   and broadcasts inside that one call. Each swap route needs a small
+   real-funds test before the owner relies on it. No external security
+   review.
 3. **dApps in Nebula's browser:** inject the agent wallet's providers
    (EIP-1193/EIP-6963, Solana wallet standard, CIP-30) into Nebula's built-in
    browser, reusing the desktop wallet's dApp injection. Requests go to the
