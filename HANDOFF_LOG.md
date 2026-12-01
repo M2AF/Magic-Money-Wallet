@@ -158,3 +158,12 @@
 - scoped lease agent-wallet-p1: Agent wallet add-on phase 1: read-only service, MCP, page, bundle
 - resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
 - until: 2026-12-01T06:18-04:00
+
+### 2026-12-01T02:26-04:00 · claude · verify · 13d9634 (claude/agent-wallet-nebula) dirty 3
+- verified: npm run typecheck exit0; npm test 201 files: 200 pass + agent-access-transport needs LF resources/agent-access.mjs in fresh worktree (passes after normalizing, no content diff); src/agent-wallet 19 tests incl. real bundle over stdio; check:agent-wallet up to date. Electron e2e not run (no desktop code changed). GitHub CI pending (unpushed).
+- Agent wallet add-on phase 1 committed: src/agent-wallet (core/mcp/http/page/main), scripts/build-agent-wallet.mjs, npm build:agent-wallet/check:agent-wallet. No key/signing. Page screenshots reviewed at desktop and 375px; cursor follows target on scroll (fixed a stale-position bug).
+- next: Owner reviews phase 1; then phase 2 (sealed key via Nebula safeStorage, owner passphrase/Hello, journal, Stop, caps, payouts on testnet) and the Nebula add-on host step.
+
+### 2026-12-01T02:26-04:00 · claude · handoff · 13d9634 (claude/agent-wallet-nebula) dirty 4
+- scoped lease: agent-wallet-p1
+- Phase 1 committed; awaiting owner review.
