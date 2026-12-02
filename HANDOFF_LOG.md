@@ -254,3 +254,13 @@
 - scoped lease: rev4-custom-networks
 - Custom EVM networks committed (add-on 0.6.0). Local: typecheck exit0; npm test 3280 pass 5 skip; build+check ok; networks tests mutation-checked. No live network added. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
 - next: Owner: sign, install 0.6.0 in Nebula, add BNB (chain 56) in Custom networks. Codex: Gemma skill should mention agent_wallet_request_network (only when the owner asks).
+
+### 2026-12-01T21:03-04:00 · claude · claim · 2d96df8 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-open-restore: Stale opening page fix + restore from seed phrase
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T03:03-04:00
+
+### 2026-12-01T21:08-04:00 · claude · handoff · dafa166 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-open-restore
+- Committed dafa166: page re-checks while opening (root cause of 'breaks on update': stale page, wallet fine); restore from seed + replace unopenable wallet. Local: typecheck exit0; npm test 3286 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
+- next: Nebula title-bar reload/update button: awaiting owner decision (auto-sign or not).
