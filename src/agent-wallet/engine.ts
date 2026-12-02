@@ -61,7 +61,28 @@ export interface AgentSwap {
   handed: string[]
   confirmations: number; finalized: boolean; destination: SwapDestination | null; error: string | null
 }
-export interface WalletState { version: 2; config: WalletConfig; transactions: AgentTx[]; legacy: LegacyRecord[]; swaps: AgentSwap[] }
+/**
+ * One dApp request that signs (revision 4 phase 3). Message signatures and released
+ * transactions (signed for the dApp to submit) never block a chain; a transaction the
+ * wallet broadcasts follows the send rules: "signing" before the seed is unsealed,
+ * the hash saved before broadcast, one broadcast, uncertain = unknown, never retried.
+ * Never holds keys or a signed EVM transaction.
+ */
+export type DappState = 'signing' | 'signed' | 'released' | 'submitted' | 'unknown' | 'failed'
+export interface DappRecord {
+  id: string; requestId: string; digest: string; origin: string; trusted: boolean; approvedByOwner: boolean
+  family: 'evm' | 'solana' | 'cardano'; method: string
+  /** Agent chain id ("ethereum", "solana", "cardano", "custom-…"). */
+  chain: string
+  /** 'tx' when the wallet itself broadcasts (blocks the chain while unresolved). */
+  kind: 'message' | 'released' | 'tx'
+  to: string | null; valueRaw: string | null
+  state: DappState; createdAt: number; updatedAt: number
+  txHash: string | null; explorerUrl: string | null
+  /** The JSON result returned to the dApp (signatures, hashes), for an idempotent replay. */
+  result: unknown; error: string | null
+}
+export interface WalletState { version: 2; config: WalletConfig; transactions: AgentTx[]; legacy: LegacyRecord[]; swaps: AgentSwap[]; dapp: DappRecord[] }
 
 /** Token details resolved on chain, never taken from the agent. */
 export interface TokenInfo { address: string; decimals: number; symbol: string }
@@ -91,6 +112,7 @@ export interface Adapters {
 const MAX_TX = 2000
 const MAX_PAYOUTS = 10
 const STATES: TxState[] = ['preparing', 'signing', 'submitted', 'unknown', 'confirmed', 'reverted', 'failed']
+const DAPP_STATES: DappState[] = ['signing', 'signed', 'released', 'submitted', 'unknown', 'failed']
 const FAMILIES: Family[] = ['evm', 'solana', 'cardano', 'bitcoin', 'tron', 'dogecoin', 'polkadot']
 const copy = <T>(v: T): T => structuredClone(v)
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -99,13 +121,16 @@ const raw = (v: unknown) => typeof v === 'string' && /^[0-9]{1,78}$/.test(v)
 export const unresolved = (t: AgentTx) => t.state === 'signing' || t.state === 'unknown' || (t.state === 'submitted' && t.path === 'strict')
 /** Swaps that block the next send or swap on their source chain. */
 export const swapUnresolved = (s: AgentSwap) => s.state === 'signing' || s.state === 'unknown'
+/** dApp transactions the wallet broadcast that block the next operation on their chain. */
+export const dappUnresolved = (d: DappRecord) => d.kind === 'tx' && (d.state === 'signing' || d.state === 'unknown')
 /** One unresolved operation (send or swap) per chain blocks the next one on that chain. */
 export function chainBusy(s: WalletState, chain: string): boolean {
   return s.transactions.some(t => t.chain === chain && unresolved(t)) || s.swaps.some(w => w.fromChain === chain && swapUnresolved(w))
+    || (s.dapp ?? []).some(d => d.chain === chain && dappUnresolved(d))
 }
 
 export function initialState(): WalletState {
-  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null, networks: [], networkRequests: [] }, transactions: [], legacy: [], swaps: [] }
+  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null, networks: [], networkRequests: [] }, transactions: [], legacy: [], swaps: [], dapp: [] }
 }
 
 /** Revision 3 state (Sepolia payouts with caps) → revision 4. Payout addresses stay as EVM shortcuts; caps are dropped. */
@@ -114,20 +139,20 @@ export function migrateState(loaded: Record<string, unknown>): { state: WalletSt
     // Older state has no swap journal or custom networks; absent lists are empty ones.
     const st = loaded as unknown as WalletState
     const config = st.config as Partial<WalletConfig> | undefined
-    if (loaded.swaps !== undefined && config && config.networks !== undefined && config.networkRequests !== undefined) return { state: st, migrated: false }
-    return { state: { ...st, swaps: st.swaps ?? [], config: { ...(st.config ?? {}), networks: config?.networks ?? [], networkRequests: config?.networkRequests ?? [] } as WalletConfig }, migrated: true }
+    if (loaded.swaps !== undefined && loaded.dapp !== undefined && config && config.networks !== undefined && config.networkRequests !== undefined) return { state: st, migrated: false }
+    return { state: { ...st, swaps: st.swaps ?? [], dapp: st.dapp ?? [], config: { ...(st.config ?? {}), networks: config?.networks ?? [], networkRequests: config?.networkRequests ?? [] } as WalletConfig }, migrated: true }
   }
   const old = loaded as { version?: number; config?: { payouts?: Array<{ id: string; label: string; address: string }>; stopped?: boolean; stoppedReason?: string | null }; transactions?: Array<Record<string, unknown>> }
   if (old.version !== 1 || !old.config || !Array.isArray(old.transactions)) throw new Error('Invalid agent wallet state.')
   const payouts = (old.config.payouts ?? []).map(p => ({ id: p.id, label: p.label, family: 'evm' as const, address: p.address }))
   const legacy = old.transactions.map(t => ({ requestId: String(t.requestId), to: String(t.to), valueRaw: String(t.valueRaw), state: String(t.state),
     txHash: typeof t.txHash === 'string' ? t.txHash : null, createdAt: Number(t.createdAt) || 0 }))
-  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null, networks: [], networkRequests: [] }, transactions: [], legacy, swaps: [] }, migrated: true }
+  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null, networks: [], networkRequests: [] }, transactions: [], legacy, swaps: [], dapp: [] }, migrated: true }
 }
 
 export function validateState(s: WalletState): void {
   if (!s || s.version !== 2 || !s.config || !Array.isArray(s.transactions) || s.transactions.length > MAX_TX || !Array.isArray(s.legacy)
-    || !Array.isArray(s.swaps) || s.swaps.length > MAX_TX) throw new Error('Invalid agent wallet state.')
+    || !Array.isArray(s.swaps) || s.swaps.length > MAX_TX || !Array.isArray(s.dapp) || s.dapp.length > MAX_TX) throw new Error('Invalid agent wallet state.')
   const c = s.config
   if (typeof c.stopped !== 'boolean' || !Array.isArray(c.payouts) || c.payouts.length > MAX_PAYOUTS
     || c.payouts.some(p => !p || typeof p.id !== 'string' || typeof p.label !== 'string' || !FAMILIES.includes(p.family) || typeof p.address !== 'string')
@@ -146,6 +171,12 @@ export function validateState(s: WalletState): void {
       || !raw(w.sellAmountRaw) || !raw(w.quotedBuyRaw) || typeof w.recipient !== 'string' || (w.txHash !== null && typeof w.txHash !== 'string')
       || !Array.isArray(w.handed)) throw new Error('Invalid swap record.')
     ids.add(w.id); requests.add(w.requestId)
+  }
+  for (const d of s.dapp) {
+    if (!d || typeof d.id !== 'string' || ids.has(d.id) || typeof d.requestId !== 'string' || requests.has(d.requestId) || typeof d.digest !== 'string'
+      || typeof d.origin !== 'string' || !['evm', 'solana', 'cardano'].includes(d.family) || typeof d.method !== 'string' || typeof d.chain !== 'string'
+      || !['message', 'released', 'tx'].includes(d.kind) || !DAPP_STATES.includes(d.state) || (d.txHash !== null && typeof d.txHash !== 'string')) throw new Error('Invalid dApp record.')
+    ids.add(d.id); requests.add(d.requestId)
   }
 }
 
@@ -166,6 +197,13 @@ export class SendEngine {
     for (const t of [...loaded.transactions, ...loaded.swaps]) {
       if (t.state === 'preparing') { t.state = 'failed'; t.error = 'Interrupted before signing. Nothing was sent.'; changed = true }
       if (t.state === 'signing') { t.state = 'unknown'; t.error = 'Interrupted while signing or sending. Check the chain; never resend.'; changed = true }
+    }
+    for (const d of loaded.dapp) {
+      if (d.state !== 'signing') continue
+      // A wallet broadcast may have left; a message or released signature never reached the dApp.
+      if (d.kind === 'tx') { d.state = 'unknown'; d.error = 'Interrupted while signing or sending. Check the chain; never resend.' }
+      else { d.state = 'failed'; d.error = 'Interrupted before the signature was returned.' }
+      changed = true
     }
     this.state = loaded
     setAgentCustomChains(loaded.config.networks)
@@ -283,6 +321,7 @@ export class SendEngine {
       const amount = typeof input.amount === 'string' ? input.amount : ''
       const prior = this.load().transactions.find(t => t.requestId === requestId)
       if (this.load().swaps.some(w => w.requestId === requestId)) throw new Error('requestId already describes a swap. Use a new requestId.')
+      if (this.load().dapp.some(d => d.requestId === requestId)) throw new Error('requestId already describes a dApp request. Use a new requestId.')
       if (prior) {
         const sameIntent = prior.chain === chain.id && prior.amount === amount && same(prior.asset ?? '', assetArg ?? '')
           && (input.payoutId !== undefined ? prior.payoutId === input.payoutId : same(prior.to, String(input.to)))
@@ -390,8 +429,15 @@ export class SendEngine {
    * Owner-only (passphrase checked by the caller): mark an unresolved record as
    * not sent, after the owner checked the chain. Unblocks that chain. Kept in the journal.
    */
-  resolve(requestId: unknown): AgentTx | AgentSwap {
+  resolve(requestId: unknown): AgentTx | AgentSwap | DappRecord {
     const id = agentText(requestId, 'requestId', 80)
+    const dapp = this.load().dapp.find(d => d.requestId === id)
+    if (dapp) {
+      if (!dappUnresolved(dapp)) throw new Error('No unresolved dApp transaction with that requestId.')
+      if (this.busy) throw new Error('A send or swap is in progress. Try again in a moment.')
+      this.commit(s => { const d = s.dapp.find(x => x.id === dapp.id)!; d.state = 'failed'; d.error = 'Owner checked the chain and marked this dApp transaction as not sent.'; d.updatedAt = this.now() })
+      return copy(this.load().dapp.find(d => d.id === dapp.id)!)
+    }
     const swap = this.load().swaps.find(w => w.requestId === id)
     if (swap) {
       if (!swapUnresolved(swap)) throw new Error('No unresolved swap with that requestId.')

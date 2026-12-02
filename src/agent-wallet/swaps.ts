@@ -282,6 +282,7 @@ export class SwapEngine {
         return copy(prior)
       }
       if (state.transactions.some(t => t.requestId === requestId)) throw new Error('requestId already describes a send. Use a new requestId.')
+      if (state.dapp.some(d => d.requestId === requestId)) throw new Error('requestId already describes a dApp request. Use a new requestId.')
       this.engine.assertRunning(epoch)
       const stored = this.quotes.get(quoteId)
       if (!stored || this.now() - stored.createdAt > QUOTE_TTL_MS) throw new Error('Unknown or expired quoteId. Request a new quote with agent_wallet_quote.')
