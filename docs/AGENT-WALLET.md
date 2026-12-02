@@ -4,7 +4,7 @@ Status: **revision 3 approved by the owner on 2026-12-01. D1 was changed by the
 owner to Windows DPAPI called directly (see "Key protection"); D2 is a new
 Ed25519 add-on key; D3 as recommended. Phase 1 (read-only service), phase 2
 (agent key, owner controls, Stop, limits and Sepolia ETH payouts) and the
-Nebula add-on host are implemented. Phases 3 and 4 are not.** Nebula cannot
+Nebula add-on host are implemented. Phases 3 and 4 are not (revision 4 phase 3, dApps, is delivered; see "Phases").** Nebula cannot
 install the add-on until the owner generates the signing key and pins its
 public key. Phase 2 is testnet only and has had no external security review.
 
@@ -314,6 +314,94 @@ Signing paths, strongest first:
    signature. Exact-approval and permit rules are enforced by decoding each
    request (ERC-20 `approve`, `increaseAllowance`, Permit/Permit2 typed data and
    their equivalents on other chains).
+
+   **Delivered 2026-12-01 (add-on 0.7.0, branch `claude/agent-wallet-nebula`;
+   Nebula branch `claude/wallet-dapp-host`, which merges Codex's
+   `codex/wallet-dapp-bridge`):**
+   - **Split of work.** Nebula owns the page boundary: the providers
+     (EIP-1193 + EIP-6963 "Nebula Agent Wallet", Solana Wallet Standard, CIP-30
+     `window.cardano.nebulaAgent`; no MetaMask flags), the origin/document-bound
+     broker, App Hub classification and the per-request owner cards (Codex's
+     `docs/agent-wallet-dapp-bridge.md`). The wallet (`src/agent-wallet/dapp.ts`)
+     is the final authority and re-checks everything. The extension's
+     `provider-core.ts` is page-side code that the isolation gate keeps out of
+     the bundle; Nebula's preload is its adaptation. The wallet side reuses the
+     core's `cardano-cip30.ts` (CIP-8 `signData`, `signTx` witnesses, CIP-30
+     reads, submit), `cardano-tx-inspect.ts`, `solana-siws.ts` (domain check),
+     `tx-sender.ts` clients and the approval guard.
+   - **Host channel** (`src/agent-wallet/host.ts`, Nebula
+     `wallet-host-client.mjs`): a named pipe and a per-launch 32-byte key printed
+     once on stderr (Nebula redacts it like the page URL). A web page cannot open
+     a named pipe, and the channel is not MCP or the loopback page. Mutual HMAC
+     handshake with fresh nonces, then MAC'd frames with sequence numbers (no
+     injection, replay or reordering), one session per broker `launchId` (a new
+     session drops every document connection), `cancel` on the broker's abort,
+     and a `check` round trip to the broker's `isCurrent()` before every
+     signature and before any broadcast (no answer in 10 s = not current).
+   - **Checks on every request:** exact field set, recomputed digest, `launchId`
+     of the authenticated session, HTTPS origin, the wallet's own App Hub
+     classification (must equal the host's), the owner's approval of this one
+     request for unlisted connect/sign, and a connection made in this wallet for
+     this document before any read or signature.
+   - **EVM:** `eth_requestAccounts`/`wallet_requestPermissions`, per-document
+     `wallet_switchEthereumChain` (agent chains only, else 4902), reads proxied to
+     the wallet's own nodes. `personal_sign` on readable UTF-8 text only (no
+     hashes or binary); an EIP-4361 sign-in must name this site and the agent's
+     address. `eth_signTypedData_v4` only through `checkEvmTypedData` (login
+     schemas; Permit, Permit2, Seaport orders refused). `eth_sendTransaction`
+     through `checkEvmCall` with **no exact intent**, so every dApp token
+     approval is refused (the wallet cannot know the exact trade amount), then
+     estimate + `eth_call` simulation, a legacy EIP-155 transaction signed,
+     decoded and verified, hash saved, one broadcast to the primary node.
+     `eth_signTransaction` is refused (the wallet broadcasts its own).
+   - **Solana:** `connect`, `signMessage` (readable text; Sign In With Solana
+     must name this site and account), `signTransaction` (released to the dApp;
+     only the signature is journaled) and `signAndSendTransaction` (complete
+     transactions only, simulated, one broadcast). Instructions are decoded from
+     the bytes for `checkSolanaInstructions`; address lookup tables are refused.
+     In practice only System transfers, SPL transfers/revokes, compute budget and
+     memos pass: swaps and other programs are refused by the guard.
+   - **Cardano:** `enable`, reads, `signData` (payment address, readable text),
+     `signTx` (no certificates, withdrawals, governance, unknown body fields;
+     mainnet; witness set returned) and `submitTx` (journaled, one submission).
+   - **Journal and Stop:** dApp records in the authenticated state
+     (`state.dapp`). requestId is idempotent (same digest = stored outcome, a
+     different digest is refused). Broadcasts follow the send rules: "signing"
+     before unsealing, hash saved before broadcast, uncertain = `unknown`, never
+     retried, blocks that chain, cleared only by the owner ("Clear an uncertain
+     send" now lists dApp transactions). Stop is checked before the request,
+     at the host check, inside the seed callback and after signing; a Stop or
+     stale document after signing drops the signed bytes. `agent_wallet_history`
+     lists dApp records (no signatures).
+   - **Tests:** `dapp.test.ts` (14: connect, login, typed-data refusals,
+     exact-approval transactions, Stop at four points, idempotency, uncertain
+     outcomes, unlisted owner gate, digest/trust/session/cross-origin/stale
+     refusals, Solana, Cardano), `host.test.ts` (4). Nebula:
+     `wallet-host-client.test.mjs` (3) and `wallet-host-e2e.test.mjs`, which
+     drives Codex's real broker through the client into the built add-on (real
+     DPAPI, public test seed): passed. A Nebula Electron dev smoke with the real
+     add-on (test-signed, throwaway profile, routed inert pages) passed:
+     OpenSea-origin connect and SIWE login without a card, unlisted connect and
+     signature cards, Deny 4001, Allow returns a real signature. Screenshots:
+     `.local-artifacts/agent-dapps/owner-card-{connect,sign}.png`.
+
+   **Live OpenSea, read only (2026-12-01):** on the real opensea.io the page
+   receives the EIP-6963 announcement "Nebula Agent Wallet", but **OpenSea's
+   "More Wallet Options" list is a fixed set** (MetaMask, WalletConnect,
+   Phantom, Zerion, Trust, Core, Rabby, Solflare, Abstract, Glyph, VeeFriends,
+   Base Account) and does not show other EIP-6963 wallets. So the agent wallet
+   is not listed there by name. Whether OpenSea's "MetaMask" row uses
+   `window.ethereum` when MetaMask is absent was not tried (that would sign in
+   to OpenSea). Sites that list EIP-6963 wallets (most wagmi/RainbowKit/Reown
+   sites) should show it.
+
+   **Not verified in Phase 3:** no dApp transaction was signed or broadcast on
+   a live network and no real funds were used; the EVM, Solana and Cardano
+   transaction paths ran only against fakes. No live dApp login was completed.
+   Not tried: Nebula's real packaged app (it was running, so not rebuilt) and a
+   real owner-signed 0.7.0 release. Nested calls inside an EVM transaction are
+   not decoded (simulation is the remaining check, as for swaps). No external
+   security review.
 4. **Gemma skill:** a Nebula skill describing the tools, the dApp flow, Stop,
    and safe habits (verify addresses, small first transactions, treat page and
    token text as untrusted).
