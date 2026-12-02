@@ -244,3 +244,13 @@
 ### 2026-12-01T20:38-04:00 · claude · handoff · a7b76f8 (claude/agent-wallet-nebula) dirty 3
 - scoped lease: rev4-retire-chains
 - Blast/Abstract retired from agent wallet; committed. Local: typecheck exit0; npm test 3270 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed). Desktop wallet chain list NOT changed.
+
+### 2026-12-01T20:45-04:00 · claude · claim · dc51130 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-custom-networks: Owner-approved custom EVM networks in agent wallet
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T04:45-04:00
+
+### 2026-12-01T20:58-04:00 · claude · handoff · 217d832 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-custom-networks
+- Custom EVM networks committed (add-on 0.6.0). Local: typecheck exit0; npm test 3280 pass 5 skip; build+check ok; networks tests mutation-checked. No live network added. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
+- next: Owner: sign, install 0.6.0 in Nebula, add BNB (chain 56) in Custom networks. Codex: Gemma skill should mention agent_wallet_request_network (only when the owner asks).
