@@ -140,3 +140,142 @@
 - Picked up 0.11.3. Main CI was red on 6e982a1 (19 failures) because CI/Release ran `verify:ci`, which builds the desktop app BEFORE e2e on Linux, so the Electron specs (Windows electron.exe, Hello stubs) stopped self-skipping. Restored CI/Release to: typecheck, unit, extension e2e `--workers=1` BEFORE any build, critical audit (CI then builds). AGENTS.md corrected: `verify:ci` is a LOCAL Windows gate, never the workflow step.
 - Real bug fixed: Sappy Seals `.portfolio-controls-region` (margin-top:-32px) intercepted clicks on the header toolbar (Settings). Region now pointer-events:none with its non-seal children re-enabled. The old "Sappy Settings/Cancel timeout" was this bug, not load.
 - Local verify:ci exit 0 (2934 unit, 111 e2e, audit). nft-gallery mosaic full-page screenshot crashed once (5.5s, page closed); 16/16 reruns pass — rare Chromium screenshot crash, CI retries cover it.
+
+### 2026-12-01T03:51-04:00 · codex · claim · 57208c6 (codex/agent-approval-guard) clean
+- scoped lease approval-guard: Exact approval guard module and tests
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-approval-guard/magic money wallet, src/shared/agent-approval-guard.test.ts, src/shared/agent-approval-guard.ts
+- until: 2026-12-01T06:51-04:00
+
+### 2026-12-01T03:51-04:00 · codex · claim · 57208c6 (codex/agent-dapp-trust) clean
+- scoped lease dapp-trust: Generate App Hub hosts and classify agent dApp trust
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-dapp-trust/magic money wallet, scripts/convert-apphub.js, scripts/generate-app-hub-hosts.cjs, src/shared/agent-dapp-trust.test.ts, src/shared/agent-dapp-trust.ts, src/shared/app-hub-hosts-drift.test.ts, src/shared/app-hub-hosts.ts
+- until: 2026-12-01T06:51-04:00
+
+### 2026-12-01T03:54-04:00 · codex · checkpoint · 57208c6 (codex/agent-dapp-trust) dirty 2
+- scoped lease: dapp-trust
+- Implemented generated 429-host App Hub list from432 apps excluding1malformed plooshy-island URL; tsc.node and93targeted tests pass. Starting npm.cmd run verify:ci in isolated checkout; log .local-artifacts/dapp-trust/verify-ci.log. GitHub CI pending unpushed changes.
+- next: Inspect full verify:ci results, then commit trust module/generator/tests/config in isolated branch.
+
+### 2026-12-01T03:56-04:00 · codex · checkpoint · 57208c6 (codex/agent-approval-guard) dirty 1
+- scoped lease: approval-guard
+- Pure guard implemented in isolated worktree; 143 targeted Vitest tests pass. EVM exact approval, Permit2/permits/batches, bounded login-only EIP712, Seaport transfer authority refusal, SPL exact account/delegate/amount and malformed decoded instructions covered. Node TS retry after Set selector type correction; full verify:ci waits for other isolated suite. No secret reads, no pushes.
+- next: Finish node TS and adversarial review; run serialized verify:ci then commit.
+
+### 2026-12-01T03:58-04:00 · codex · checkpoint · 57208c6 (codex/agent-dapp-trust) dirty 5
+- scoped lease: dapp-trust
+- All5TypeScript targets pass; full unit suite207files3075passed5skipped; fresh Electron/extension/injection builds pass. Full verify:ci is running112Playwright tests with1worker; audit follows. Initial mixed-array Vitest it.each TS overload fixed with explicit unknown tuple rows. Log isolated .local-artifacts/dapp-trust/verify-ci.log.
+- next: Read Playwright/audit result, preserve generated evidence, commit scoped code and own isolated journal note.
+
+### 2026-12-01T03:59-04:00 · codex · checkpoint · 57208c6 (codex/agent-approval-guard) dirty 3
+- scoped lease: approval-guard
+- Node TS passes. Targeted guard suite now147pass after cross-review adds ERC1363 approval callbacks and ERC777 operator authorization refusal. Remaining full5target typecheck underway; verify:ci serialized behind AppHub trust suite. Imported MJS kept LF locally per prompt; no semantic changes to those files.
+- next: Await serialized verify:ci slot; retain exact approval-only scope.
+
+### 2026-12-01T04:00-04:00 · codex · handoff · 57208c6 (codex/agent-approval-guard) dirty 3
+- scoped lease: approval-guard
+- Release to extend exact scope with isolated named tsconfig include; implementation remains in private worktree.
+- next: Reclaim same guard scope with include resource.
+
+### 2026-12-01T04:00-04:00 · codex · handoff · 57208c6 (codex/agent-dapp-trust) dirty 10
+- scoped lease: dapp-trust
+- Reclaiming same isolated scope to add logical per-entry TypeScript include resources; verify:ci continues in owned checkout.
+
+### 2026-12-01T04:00-04:00 · codex · claim · 57208c6 (codex/agent-approval-guard) dirty 3
+- scoped lease approval-guard: Exact approval guard module, tests and isolated named node include
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-approval-guard/magic money wallet, src/shared/agent-approval-guard.test.ts, src/shared/agent-approval-guard.ts, tsconfig.node.json/include/agent-approval-guard.ts
+- until: 2026-12-01T07:00-04:00
+
+### 2026-12-01T04:00-04:00 · codex · claim · 57208c6 (codex/agent-dapp-trust) dirty 10
+- scoped lease dapp-trust: Generate App Hub hosts and classify agent dApp trust
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-dapp-trust/magic money wallet, scripts/convert-apphub.js, scripts/generate-app-hub-hosts.cjs, src/shared/agent-dapp-trust.test.ts, src/shared/agent-dapp-trust.ts, src/shared/app-hub-hosts-drift.test.ts, src/shared/app-hub-hosts.ts, tsconfig.node.json/include/agent-dapp-trust.ts, tsconfig.node.json/include/app-hub-hosts.ts
+- until: 2026-12-01T07:00-04:00
+
+### 2026-12-01T04:02-04:00 · codex · checkpoint · 57208c6 (codex/agent-approval-guard) dirty 3
+- scoped lease: approval-guard
+- Starting npm.cmd test in isolated guard checkout. Log: C:/Users/balla/.codex/worktrees/agent-approval-guard/Magic Money Wallet/.local-artifacts/agent-approval-guard/unit.log. All5TS pass and147targeted tests pass; broad unit run authorized while other isolated e2e continues.
+- next: Inspect unit log and preserve any baseline failures; await full verify:ci slot.
+
+### 2026-12-01T04:03-04:00 · codex · checkpoint · 57208c6 (codex/agent-approval-guard) dirty 3
+- scoped lease: approval-guard
+- All5TS pass. npm.cmd test exit0:206files3129passed5skipped; exact147newguardtests pass. Log C:/Users/balla/.codex/worktrees/agent-approval-guard/Magic Money Wallet/.local-artifacts/agent-approval-guard/unit.log. Full verify:ci pending serialized browser slot; GitHub CI pending unpushed changes.
+- next: Run full verify:ci when AppHub trust e2e releases slot; commit guard and own local journal.
+
+### 2026-12-01T04:06-04:00 · codex · checkpoint · 6fba0b4 (codex/agent-approval-guard) clean
+- scoped lease: approval-guard
+- Local feature commit6fba0b4a9e4ca484da83649d06befa5fccd8626a on codex/agent-approval-guard. Four files: pure guard,147tests,own local journal note,node include. All5TS pass;206unitfiles3129passed5skipped. Full verify:ci pending serialized UI slot; GitHub CI pending unpushed changes. No board/source-wallet changes beyond shared lease log.
+- next: Run full verify:ci in private tree after other wallet e2e finishes; append outcome and release scoped lease.
+
+### 2026-12-01T04:15-04:00 · codex · checkpoint · 6fba0b4 (codex/agent-approval-guard) clean
+- scoped lease: approval-guard
+- Starting CI=1 npm.cmd run verify:ci on exact feature commit6fba0b4a9e4ca484da83649d06befa5fccd8626a in isolated guard tree after AppHub trust full gate exits0. Log C:/Users/balla/.codex/worktrees/agent-approval-guard/Magic Money Wallet/.local-artifacts/agent-approval-guard/verify-ci.log. No competing wallet e2e; all5TS and3129unit passed earlier. GitHub CI pending unpushed commit.
+- next: Inspect full gate exit/log, archive generated tracked screenshots, append own verification note and release scoped lease.
+
+### 2026-12-01T04:16-04:00 · codex · handoff · 7af0666 (codex/agent-dapp-trust) clean
+- scoped lease: dapp-trust
+- Committed 7af0666bf7f58c79c12e7184141b9b7d3e1a99b2 on codex/agent-dapp-trust in C:/Users/balla/.codex/worktrees/agent-dapp-trust/Magic Money Wallet. Generated 429 distinct hosts from 432 App Hub apps, one malformed website excluded; dappTrust and drift/security tests complete.
+- Local CI=1 npm.cmd run verify:ci exits 0: all five TypeScript targets, 207 unit files / 3075 passed / 5 skipped (93 new tests), fresh desktop/extension/injection builds, 111 Playwright passed / 1 skipped with one worker, critical audit 0 critical / 6 high / 6 moderate. Evidence in worktree .local-artifacts/dapp-trust/verify-ci.log; 37 generated tracked screenshots archived and restored. GitHub CI pending unpushed changes; no push or merge. Only local evidence remains untracked.
+- next: After Claude Phase 1 is ready, integrator may review/cherry-pick 7af0666 and combine the independent tsconfig.node.json include entries with approval-guard branch; keep all signing checks in service. Do not merge or push without current integration authorization.
+
+### 2026-12-01T04:34-04:00 · codex · checkpoint · 6fba0b4 (codex/agent-approval-guard) clean
+- scoped lease: approval-guard
+- CI=1 npm.cmd run verify:ci exit0 on feature commit6fba0b4a9e4ca484da83649d06befa5fccd8626a: all5TS,206unitfiles3129pass5skip,fresh Electron/extension/injection builds,111browserpass1skip and0critical audit. Audit also reports6high6moderate. Evidence C:/Users/balla/.codex/worktrees/agent-approval-guard/Magic Money Wallet/.local-artifacts/agent-approval-guard/verify-ci.log and exitcode0. Generated tracked screenshots archived/restored by baseline hash. GitHub CI pending unpushed changes.
+- next: Append isolated own verification journal note, restore board, commit note and release scope.
+
+### 2026-12-01T04:34-04:00 · codex · handoff · ba88caf (codex/agent-approval-guard) clean
+- scoped lease: approval-guard
+- Exact-approval guard complete on codex/agent-approval-guard finalHEADba88cafeb088004d6cbe95b5e361a88de3dffe1a; feature6fba0b4a9e4ca484da83649d06befa5fccd8626a plus verification-only journal commit.147targeted tests; full CI=1 verify:ci exit0 all5TS/3129unit5skip/fresh builds/111browser1skip/audit0critical6high6moderate.38generated tracked screenshots archived and baseline restored. Isolated tree has only private evidence untracked. GitHub CI pending unpushed commits. No push, merge, real-funds action, key-directory access or Phase1 source edit.
+- next: After Claude Phase1 lands, integrator cherry-pick6fba0b4 andba88caf; combine named tsconfig includes with dApp trust branch, wire guard to every signing path with authenticated service intent, origin/Stop/simulation and nested-call validation; rerun integrated checks.
+
+### 2026-12-01T15:36-04:00 · codex · claim · f9c1cad (detached) clean
+- scoped lease agent-wallet-readprobe: Prompt H read-only isolated mainnet balance investigation; no product edits
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-wallet-readprobe/magic money wallet, live-agent-wallet-read-probe
+- until: 2026-12-01T18:36-04:00
+
+### 2026-12-01T15:36-04:00 · codex · claim · f9c1cad (detached) clean
+- scoped lease agent-wallet-qa: Prompt I documentation-only owner real-funds QA checklist
+- resources: checkout/c:/users/balla/.codex/worktrees/agent-wallet-qa/magic money wallet, docs/agent-wallet-qa.md
+- until: 2026-12-01T18:36-04:00
+
+### 2026-12-01T15:36-04:00 · codex · checkpoint · f9c1cad (detached) clean
+- scoped lease: agent-wallet-readprobe
+- Pinned detached f9c1cad; own managed worktree only. Static auth review predicts public CLIENT_TAG accepted without Origin. Next own npm build:agent-wallet using read-only source node_modules junction; log C:/tmp/readprobe/build.log. Probe will limit seven real GET/read-only POST requests total and locally block token and fallback fanout.
+- next: Build own bundle; prepare bounded probe and public provenance; coordinate routes with root before live calls.
+
+### 2026-12-01T15:39-04:00 · codex · checkpoint · f9c1cad (detached) clean
+- scoped lease: agent-wallet-readprobe
+- Own build:agent-wallet exit0, native-only temporary entry built with same alias seams and zero forbidden inputs. All probe sources/evidence in C:/tmp/readprobe; native one-request budget guards reject extra enrichment/fallbacks locally. No live chain request yet.
+- next: Finish public address provenance and coordinate exact seven-request plan with root; run once then record note without fix.
+
+### 2026-12-01T15:41-04:00 · codex · checkpoint · f9c1cad (detached) clean
+- scoped lease: agent-wallet-readprobe
+- Live probe exactly7 outbound requests (4 Worker3 direct),2026-12-01T19:40:01.775Z to19:40:04.590Z. Ethereum/Monad/Solana/Cardano/Bitcoin/Tron valid native balance responses; Dogechain primary transport fetch failed with no HTTP status. No auth refusals, fake Origin, secret use or real sends. Eight enrichment/fallback attempts locally blocked synthetic599; token enumeration and Doge fallback remain unverified. Report C:/tmp/agent-wallet-read-probe.md, sanitized evidence C:/tmp/readprobe/results.json.
+- next: Independent report review by root; preserve all build evidence outside checkout, release lease and archive own managed worktree.
+
+### 2026-12-01T15:42-04:00 · codex · handoff · fb332c4 (codex/agent-wallet-qa) clean
+- scoped lease: agent-wallet-qa
+- Prompt I complete: docs-only commit fb332c4ffbda1e123d81287241aae3aee3c9b909 on codex/agent-wallet-qa, isolated C:/Users/balla/.codex/worktrees/agent-wallet-qa/Magic Money Wallet; clean tree. docs/AGENT-WALLET-QA.md has 50 unique checklist IDs: 44 sends (7 strict, 37 one-step), DOT read-only, 3 Stop/restart/restore checks, 2 future placeholders. All owner execution/signoff blank. Root review passed with isolated-restore wording correction. Primary official fee/minimum sources linked; TRX/DOGE confirmed-journal blockers and source account index0 called out. git diff --cached --check passed before commit; no Prettier docs setup found, so no prettier/tests/build per Prompt I. GitHub CI pending unpushed documentation; no push, real funds, key access or source edits.
+- next: Integrator may review/cherry-pick fb332c4; owner real-funds checklist is unexecuted. Do not sign off TRX/DOGE until receipt reconciliation exists and those rows are re-tested.
+
+### 2026-12-01T15:42-04:00 · codex · handoff · f9c1cad (detached) clean
+- scoped lease: agent-wallet-readprobe
+- Prompt H complete at detached f9c1cad. Report C:/tmp/agent-wallet-read-probe.md; exactly7 live native reads:6 works,DOGE primary transport unavailable;4 Worker200,no auth refusal;tokens/fallbacks unverified. All needed build logs/bundles/evidence preserved C:/tmp/readprobe. No product changes, commits, pushes, deployments or signing. Managed archive follows release.
+- next: Root independent note review. No Worker/seam auth change indicated; any Doge transport/fallback diagnosis is a separate explicitly bounded live scope.
+
+### 2026-12-01T15:43-04:00 · codex · claim · e58e1f2 (main) dirty 1
+- scoped lease agent-wallet-dependency-restore: Restore source node_modules after managed archive followed probe junction; lockfile-pinned dependency repair only
+- resources: checkout/c:/users/balla/desktop/chainlens/magic money wallet, node_modules
+- until: 2026-12-01T18:43-04:00
+
+### 2026-12-01T15:43-04:00 · codex · checkpoint · e58e1f2 (main) dirty 1
+- scoped lease: agent-wallet-dependency-restore
+- Managed archive removed temporary readprobe checkout and followed shared node_modules junction, leaving source dependency directory empty. No tracked source edits. Starting npm ci --no-audit --no-fund from unchanged source package-lock; output C:/tmp/readprobe/dependency-restore.log.
+- next: Verify npm ci success, lockfile hash unchanged, key modules resolve and esbuild executes, then release scope.
+
+### 2026-12-01T15:47-04:00 · codex · handoff · e58e1f2 (main) dirty 1
+- scoped lease: agent-wallet-dependency-restore
+- Recovered managed-archive dependency-junction incident: own readprobe checkout removed, source node_modules restored by npm ci --no-audit --no-fund exit0 (913 packages, both patches applied). npm ls exit0:62 direct dependencies/no problems. Real native esbuild and TypeScript execution, viem/Solana/adblock imports and Electron binary verified. Source package-lock SHA256 unchanged672dda92361e289fc137486a7c333bd12e15ff181c3cc0149d765621039c6c15; tracked product files unchanged. Report C:/tmp/agent-wallet-read-probe.md updated with incident and recovery; evidence dependency-restore*.log/json under C:/tmp/readprobe.
+- next: G dbb6645 and I fb332c4 ready for integrator review; H report complete6/7 native reads, no auth refusal, DOGE fallback/token enrichment unverified. No active probe processes. Avoid shared dependency junctions during managed archive; use independent dependencies.
+
+### 2026-12-02T13:22-04:00 · claude · claim · e58e1f2 (main) dirty 2
+- task: Merge agent wallet (claude/agent-wallet-nebula) and QA checklist into main; verify:ci; push only on owner OK
+- lease until 2026-12-02T17:22-04:00

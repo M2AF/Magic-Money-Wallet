@@ -2,14 +2,14 @@
 <!-- handoff v1. LIVE STATE ONLY: rewrite in place, keep under ~60 lines.
      History goes in HANDOFF_LOG.md. Machine fields above the first ## are managed by handoff.py. -->
 
-owner: none
-task: -
-lease_until: -
+owner: claude
+task: Merge agent wallet (claude/agent-wallet-nebula) and QA checklist into main; verify:ci; push only on owner OK
+lease_until: 2026-12-02T17:22-04:00
 repo: .
 verify: cmd /c "npm run typecheck && npm test"
 verified: 1118b17 · CI=1 verify:ci exit0; all5TS/198files2934unit/fresh builds/108e2e+2flaky retry passes+2skips; audit0critical5high4moderate. Log .local-artifacts/release-prep/verify-ci.log; Android native local blocked missing JDK24. · 2026-10-30T21:17-03:00
-head: 6e982a1 (main) dirty 3
-updated: 2026-10-30T21:35-03:00 · codex
+head: e58e1f2 (main) dirty 1
+updated: 2026-12-02T13:22-04:00 · claude
 
 resources: -
 
