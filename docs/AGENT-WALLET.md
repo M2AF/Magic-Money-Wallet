@@ -649,12 +649,18 @@ signed raw transactions. A damaged or unwritable journal blocks signing.
 ## Releasing the add-on
 
 ```powershell
-npm run build:agent-wallet
-node scripts/agent-wallet-release.mjs sign --key "C:/PRIVATE/agent-wallet-signing.key.pem"
+npm run release:agent-wallet -- --key "C:/PRIVATE/agent-wallet-signing.key.pem"
 node scripts/agent-wallet-release.mjs verify --public-key "<base64 public key>"
 ```
 
-`dist-agent-wallet/` is then the release folder Nebula installs from. First
+`release:agent-wallet` builds and signs in one step. `dist-agent-wallet/` is then
+the release folder Nebula installs from. After the first install from that
+folder, the **refresh button** beside the × in the Agent Wallet tab installs the
+next signed build from the same folder (its signature is verified against the
+pinned key; an unsigned or changed build is never installed, the service is
+just restarted and the tab says why), or simply restarts the wallet. It is
+refused while Gemma is working. The wallet's data folder is never touched by an
+update. Nebula never signs: signing stays a deliberate owner step. First
 time only:
 
 ```powershell
