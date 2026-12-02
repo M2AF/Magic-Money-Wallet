@@ -17,7 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAddress } from 'viem'
 import { agentText } from '../main/agent-access-core'
-import { AGENT_CHAINS, agentChain, ownAddress, recipientFor, toRaw, type AgentChain, type Family } from './chains'
+import { RETIRED_CHAINS, agentChain, knownChainId, ownAddress, recipientFor, toRaw, type AgentChain, type Family } from './chains'
 import type { AgentWalletVault } from './vault'
 
 export type TxState = 'preparing' | 'signing' | 'submitted' | 'unknown' | 'confirmed' | 'reverted' | 'failed'
@@ -122,14 +122,14 @@ export function validateState(s: WalletState): void {
     || c.payouts.some(p => !p || typeof p.id !== 'string' || typeof p.label !== 'string' || !FAMILIES.includes(p.family) || typeof p.address !== 'string')) throw new Error('Invalid agent wallet config.')
   const ids = new Set<string>(), requests = new Set<string>()
   for (const t of s.transactions) {
-    if (!t || typeof t.id !== 'string' || ids.has(t.id) || typeof t.requestId !== 'string' || requests.has(t.requestId) || !AGENT_CHAINS.some(c => c.id === t.chain)
+    if (!t || typeof t.id !== 'string' || ids.has(t.id) || typeof t.requestId !== 'string' || requests.has(t.requestId) || !knownChainId(t.chain)
       || !STATES.includes(t.state) || !raw(t.amountRaw) || typeof t.to !== 'string' || (t.txHash !== null && typeof t.txHash !== 'string')
       || !['strict', 'one-step'].includes(t.path)) throw new Error('Invalid transaction record.')
     ids.add(t.id); requests.add(t.requestId)
   }
   for (const w of s.swaps) {
     if (!w || typeof w.id !== 'string' || ids.has(w.id) || typeof w.requestId !== 'string' || requests.has(w.requestId) || typeof w.quoteId !== 'string'
-      || !AGENT_CHAINS.some(c => c.id === w.fromChain) || !AGENT_CHAINS.some(c => c.id === w.toChain) || !STATES.includes(w.state)
+      || !knownChainId(w.fromChain) || !knownChainId(w.toChain) || !STATES.includes(w.state)
       || !raw(w.sellAmountRaw) || !raw(w.quotedBuyRaw) || typeof w.recipient !== 'string' || (w.txHash !== null && typeof w.txHash !== 'string')
       || !Array.isArray(w.handed)) throw new Error('Invalid swap record.')
     ids.add(w.id); requests.add(w.requestId)
@@ -311,7 +311,7 @@ export class SendEngine {
     const requestId = agentText(input.requestId, 'requestId', 80)
     const tx = this.load().transactions.find(t => t.requestId === requestId)
     if (!tx) throw new Error('No send with that requestId.')
-    if (!tx.txHash || this.busy || !['submitted', 'unknown', 'confirmed'].includes(tx.state) || tx.finalized) return copy(tx)
+    if (!tx.txHash || this.busy || !['submitted', 'unknown', 'confirmed'].includes(tx.state) || tx.finalized || RETIRED_CHAINS.includes(tx.chain)) return copy(tx)
     const chain = agentChain(tx.chain)
     const token = tx.asset ? { address: tx.asset, decimals: tx.decimals, symbol: tx.symbol } : null
     const adapter = this.adapters.for(chain, token)

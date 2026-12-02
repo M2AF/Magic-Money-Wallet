@@ -237,6 +237,13 @@ Signing paths, strongest first:
    real-funds test before the owner relies on it. No external security
    review.
 
+   **Retired chains (owner decision 2026-12-01):** Blast and Abstract are
+   sunsetting or already shut down, so the agent wallet no longer uses them
+   (`RETIRED_CHAINS` in `src/agent-wallet/chains.ts`): 17 EVM chains remain
+   for sends and swaps. Old journal records on a retired chain still load and
+   are shown, but are never reconciled or resent. The desktop wallet's own
+   chain list is not changed by this.
+
    **Page look (2026-12-01, after Phase 2):** the page now uses Magic Money's
    own look (the desktop wallet's default Moonlight palette and a light
    variant, glass cards, its logo and chain icons) and shows a total value

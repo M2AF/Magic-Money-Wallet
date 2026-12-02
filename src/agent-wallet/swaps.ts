@@ -38,7 +38,7 @@ import { checkEvmCall, checkSolanaInstructions, SPL_TOKEN_PROGRAM, SPL_TOKEN_202
 import { CURATED_SWAP_TOKENS } from '../shared/swap-curated-tokens'
 import { CARDANO_LOVELACE, NATIVE_EVM_SENTINEL, SOL_NATIVE_MINT, isNativeSwapAddress, isValidSwapAddress, swapAssetKey } from '../shared/swap-token-identity'
 import { approvalSpender, isNativeEvmAddress } from '../shared/swap-execution-checks'
-import { AGENT_CHAINS, agentChain, type AgentChain } from './chains'
+import { AGENT_CHAINS, RETIRED_CHAINS, agentChain, type AgentChain } from './chains'
 import { chainBusy, swapUnresolved, type AgentSwap, type Receipt, type SendEngine, type SwapDestination } from './engine'
 import { SwapGate, approveData, withSwapGate, type SwapGatePlan } from './swap-gate'
 import { cleanText } from './text'
@@ -46,7 +46,7 @@ import { cleanText } from './text'
 /** EVM chain ids the core swap executor signs for (src/main/swap-executor.ts EVM_CHAIN_ID). */
 export const SWAP_EVM_CHAIN_ID: Readonly<Record<string, number>> = Object.freeze({
   ethereum: 1, arbitrum: 42161, optimism: 10, base: 8453, polygon: 137, avalanche: 43114, bsc: 56, monad: 143,
-  blast: 81457, gnosis: 100, abstract: 2741, apechain: 33139, robinhood: 4663, arc: 5042, ronin: 2020, soneium: 1868,
+  gnosis: 100, apechain: 33139, robinhood: 4663, arc: 5042, ronin: 2020, soneium: 1868,
   worldchain: 480, zora: 7777777, hyperevm: 999,
 })
 /**
@@ -348,7 +348,8 @@ export class SwapEngine {
   async action(requestId: string): Promise<AgentSwap | null> {
     const sw = this.engine.snapshot().swaps.find(w => w.requestId === requestId)
     if (!sw) return null
-    if (!sw.txHash || this.engine.isBusy() || !['submitted', 'unknown', 'confirmed'].includes(sw.state)) return copy(sw)
+    if (!sw.txHash || this.engine.isBusy() || !['submitted', 'unknown', 'confirmed'].includes(sw.state)
+      || RETIRED_CHAINS.includes(sw.fromChain) || RETIRED_CHAINS.includes(sw.toChain)) return copy(sw)
     const from = agentChain(sw.fromChain)
     const own = this.addresses().all[from.id] ?? ''
     let receipt: Receipt = { state: 'unknown', confirmations: 0, finalized: false }

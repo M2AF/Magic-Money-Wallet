@@ -23,6 +23,14 @@ export interface AgentChain {
   chainId?: number; path: SendPath; tokens: boolean; explorer: string
 }
 
+/**
+ * Chains the agent wallet no longer uses (owner decision 2026-12-01: Blast and
+ * Abstract are sunsetting or already shut down). No sends, swaps, balances or
+ * page rows. Old journal records on them stay valid and readable; they are
+ * never reconciled or resent. The desktop wallet's own chain list is unchanged.
+ */
+export const RETIRED_CHAINS: readonly string[] = Object.freeze(['blast', 'abstract'])
+
 /** EVM chain ids on the strict path (revision 4: Ethereum and Monad). */
 export const STRICT_EVM = new Set([1, 143])
 
@@ -33,7 +41,7 @@ const EVM_NAMES: Record<string, string> = {
 }
 
 export const AGENT_CHAINS: readonly AgentChain[] = Object.freeze([
-  ...Object.entries(EVM_CHAINS).map(([id, e]): AgentChain => ({
+  ...Object.entries(EVM_CHAINS).filter(([id]) => !RETIRED_CHAINS.includes(id)).map(([id, e]): AgentChain => ({
     id, name: EVM_NAMES[id] ?? e.chain.name, family: 'evm', symbol: e.nativeSymbol, decimals: e.chain.nativeCurrency.decimals,
     chainId: e.chain.id, path: STRICT_EVM.has(e.chain.id) ? 'strict' : 'one-step', tokens: true, explorer: e.explorer,
   })),
@@ -49,6 +57,11 @@ export const AGENT_CHAINS: readonly AgentChain[] = Object.freeze([
 
 export const SOLANA_MAINNET = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' as const
 export const CARDANO_MAINNET = 'cardano:mainnet' as const
+
+/** A chain id a journal record may carry: a current agent chain or a retired one. */
+export function knownChainId(id: unknown): boolean {
+  return typeof id === 'string' && (AGENT_CHAINS.some(c => c.id === id) || RETIRED_CHAINS.includes(id))
+}
 
 export function agentChain(raw: unknown): AgentChain {
   const id = agentText(raw, 'chain', 32).toLowerCase()
