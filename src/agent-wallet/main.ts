@@ -6,6 +6,8 @@
  * stdout carries MCP only. The page URL is reported on stderr as one JSON line:
  *   {"agentWallet":"page","url":"http://127.0.0.1:PORT/TOKEN/"}
  * The URL contains a per-launch secret; Nebula opens it in its tab and must not log it.
+ * The dApp host channel (host.ts) is announced the same way and is a per-launch secret too:
+ *   {"agentWallet":"host","pipe":"<named pipe>","key":"<64 hex>"}
  */
 import { mkdirSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
@@ -17,6 +19,7 @@ import { AgentWalletVault } from './vault'
 import { AgentWalletRuntime } from './runtime'
 import { acquireLock } from './lock'
 import { installSwapSessionStore } from './swaps-live'
+import { startHostServer, type HostServer } from './host'
 
 export interface CliOptions { dataDir: string; page: boolean }
 
@@ -52,9 +55,13 @@ export async function run(argv: string[]): Promise<void> {
     page = await startPageServer(service, { owner: runtime.owner(() => service.changed()) })
     process.stderr.write(`${JSON.stringify({ agentWallet: 'page', url: page.url })}\n`)
   }
+  // dApp requests from Nebula's browser arrive only on the host channel, never over MCP or the page.
+  const host: HostServer = await startHostServer(runtime.dapp(undefined, () => service.changed()))
+  process.stderr.write(`${host.line()}\n`)
   const fatal = (reason: string) => { process.stderr.write(`${reason}\n`); process.exit(1) }
   await serveStdio(createMcpHandler(service), process.stdin, process.stdout, fatal)
   await page?.close()
+  await host.close()
   release()
 }
 
