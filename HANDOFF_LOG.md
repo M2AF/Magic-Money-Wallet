@@ -226,3 +226,12 @@
 - scoped lease: rev4-doge-receipt
 - Dogecoin receipt check committed 3568c57/f5a01a7 (not pushed). Local: typecheck exit0; npm test 3268 pass 5 skip; build+check:agent-wallet ok; live read-only receipt of public DOGE tx confirmed (exact) / unknown (amount+1). GitHub CI: pending (unpushed). QA O03 code blocker cleared; O02 Tron unchanged by owner decision.
 - next: Codex: update QA O03 note and F01 swap rows; update Gemma skill for 0.5.0 swap tools.
+
+### 2026-12-01T19:56-04:00 · claude · claim · f615d52 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-page-style: Agent page styled like Magic Money (display only)
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:56-04:00
+
+### 2026-12-01T20:03-04:00 · claude · handoff · 35150d9 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-page-style
+- Page restyled to Magic Money look; committed. Local: typecheck exit0; npm test 3268 pass; build+check ok; screenshots .local-artifacts/agent-swaps/shots/mm-*. Bundle changed: owner must re-sign before installing. GitHub CI pending (unpushed).
