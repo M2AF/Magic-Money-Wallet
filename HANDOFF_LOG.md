@@ -264,3 +264,12 @@
 - scoped lease: rev4-open-restore
 - Committed dafa166: page re-checks while opening (root cause of 'breaks on update': stale page, wallet fine); restore from seed + replace unopenable wallet. Local: typecheck exit0; npm test 3286 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
 - next: Nebula title-bar reload/update button: awaiting owner decision (auto-sign or not).
+
+### 2026-12-01T21:24-04:00 · claude · claim · bf9a7e7 (claude/agent-wallet-nebula) dirty 2
+- scoped lease addon-package: Single-file signed add-on package
+- resources: checkout/c:/tmp/mmw-agent, scripts/agent-wallet-release.mjs
+- until: 2026-12-02T00:24-04:00
+
+### 2026-12-01T21:31-04:00 · claude · handoff · ee26d3d (claude/agent-wallet-nebula) dirty 3
+- scoped lease: addon-package
+- Single-file .nbaddon from signing (3770c70) + docs. Nebula side 55c72f4 (Add-ons drop folder). Local tests pass both repos. Not pushed.
