@@ -433,7 +433,22 @@ type WorkerQuoteResponse = SwapQuoteResponse & { candidates?: NormalizedSwapQuot
  * them go through the same safety filter and the same `selectRoute` — no
  * source is exempt, and a verified fee no longer short-circuits the comparison.
  */
-export async function getSwapQuote(req: SwapQuoteRequest, config: WalletConfig): Promise<SwapQuoteResponse> {
+/**
+ * Optional host rules for `getSwapQuote`. Every target but the agent wallet add-on
+ * passes none, and then nothing here changes behaviour.
+ */
+export interface SwapQuoteOptions {
+  /**
+   * A host-specific refusal applied to each EVM/Solana candidate, after the
+   * shared safety filter and BEFORE route selection, so a route the host will
+   * not sign (the agent wallet: anything but an exact approval) never hides a
+   * route it would. Returns the reason to exclude, or null. Cardano and NEAR
+   * Intents quotes are not filtered here.
+   */
+  refuse?: (quote: NormalizedSwapQuote) => string | null
+}
+
+export async function getSwapQuote(req: SwapQuoteRequest, config: WalletConfig, options: SwapQuoteOptions = {}): Promise<SwapQuoteResponse> {
   if (req.fromChain === 'cardano' || req.toChain === 'cardano') return getCardanoSwapQuote(req, config)
 
   const base = proxyBase(config)
@@ -446,7 +461,7 @@ export async function getSwapQuote(req: SwapQuoteRequest, config: WalletConfig):
   const consider = (raw: NormalizedSwapQuote | null, label: string): void => {
     const ready = withMinReceived(raw)
     if (!ready) return
-    const why = unsignableReason(ready)
+    const why = unsignableReason(ready) ?? options.refuse?.(ready) ?? null
     if (why) { excluded.push(`${label}: ${why}`); return }
     candidates.push(ready)
   }
@@ -548,7 +563,7 @@ export async function getSwapQuote(req: SwapQuoteRequest, config: WalletConfig):
   }
 
   if (crossChain && req.fromChain === 'solana') {
-    return selectSimulatedSolanaRoute(req, config, candidates, excluded)
+    return selectSimulatedSolanaRoute(req, config, candidates, excluded, options.refuse)
   }
   const selected = selectSafeRoute(candidates, excluded)
   if (!selected.quote) return selected
@@ -563,6 +578,7 @@ export async function getSwapQuote(req: SwapQuoteRequest, config: WalletConfig):
  */
 async function selectSimulatedSolanaRoute(
   req: SwapQuoteRequest, config: WalletConfig, candidates: NormalizedSwapQuote[], excluded: string[],
+  refuse?: SwapQuoteOptions['refuse'],
 ): Promise<SwapQuoteResponse> {
   const pending = [...candidates]
   const denied: string[] = []
@@ -620,7 +636,7 @@ async function selectSimulatedSolanaRoute(
       }
       const ready = withMinReceived(replacement)
       if (!ready) continue
-      const why = unsignableReason(ready)
+      const why = unsignableReason(ready) ?? refuse?.(ready) ?? null
       if (why) { excluded.push(`lifi alternative: ${why}`); continue }
       if (!ready.bridgeTool || denied.includes(ready.bridgeTool)) {
         excluded.push('lifi alternative: provider returned an excluded bridge')

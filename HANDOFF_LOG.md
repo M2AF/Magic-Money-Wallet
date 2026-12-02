@@ -279,3 +279,145 @@
 ### 2026-12-02T13:22-04:00 · claude · claim · e58e1f2 (main) dirty 2
 - task: Merge agent wallet (claude/agent-wallet-nebula) and QA checklist into main; verify:ci; push only on owner OK
 - lease until 2026-12-02T17:22-04:00
+### 2026-12-01T02:08-04:00 · claude · claim · e58e1f2 (claude/agent-wallet-nebula) clean
+- scoped lease agent-wallet: Nebula agent wallet: design doc (gap analysis vs Agent Access), phase 1 awaits approval
+- resources: checkout/c:/tmp/mmw-agent, docs/agent-wallet.md
+- until: 2026-12-01T06:08-04:00
+
+### 2026-12-01T02:17-04:00 · claude · checkpoint · 681ece3 (claude/agent-wallet-nebula) dirty 2
+- AGENT-WALLET.md revision 3: agent wallet is a separate Nebula add-on service (own key and data folder, stdio MCP, local page in a Nebula tab, display-only cursor, opt-in install, safe uninstall). Rev 2 approved by owner; rev 3 awaits approval. In-app phase 1 (wallet_agent_* read tools + Testnet-only pairing) parked on claude/agent-access-inapp-phase1 (89b13d7): typecheck exit0, npm test 198 files pass; Electron e2e NOT run. No signing/key code. Fresh worktree needs LF for resources/agent-access.mjs and scripts/build-swap-core.mjs.
+- next: Owner approves rev 3 (D1 key sealing, D2 release signing key, D3 default limits), then build phase 1: src/agent-wallet read-only MCP + page + build:agent-wallet bundle.
+
+### 2026-12-01T02:17-04:00 · claude · handoff · 681ece3 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: agent-wallet
+- Design rev 3 committed; awaiting owner approval before phase 1 code.
+
+### 2026-12-01T02:18-04:00 · claude · claim · 91c81fb (claude/agent-wallet-nebula) dirty 1
+- scoped lease agent-wallet-p1: Agent wallet add-on phase 1: read-only service, MCP, page, bundle
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T06:18-04:00
+
+### 2026-12-01T02:26-04:00 · claude · verify · 13d9634 (claude/agent-wallet-nebula) dirty 3
+- verified: npm run typecheck exit0; npm test 201 files: 200 pass + agent-access-transport needs LF resources/agent-access.mjs in fresh worktree (passes after normalizing, no content diff); src/agent-wallet 19 tests incl. real bundle over stdio; check:agent-wallet up to date. Electron e2e not run (no desktop code changed). GitHub CI pending (unpushed).
+- Agent wallet add-on phase 1 committed: src/agent-wallet (core/mcp/http/page/main), scripts/build-agent-wallet.mjs, npm build:agent-wallet/check:agent-wallet. No key/signing. Page screenshots reviewed at desktop and 375px; cursor follows target on scroll (fixed a stale-position bug).
+- next: Owner reviews phase 1; then phase 2 (sealed key via Nebula safeStorage, owner passphrase/Hello, journal, Stop, caps, payouts on testnet) and the Nebula add-on host step.
+
+### 2026-12-01T02:26-04:00 · claude · handoff · 13d9634 (claude/agent-wallet-nebula) dirty 4
+- scoped lease: agent-wallet-p1
+- Phase 1 committed; awaiting owner review.
+
+### 2026-12-01T02:53-04:00 · claude · verify · 221a36c (claude/agent-wallet-nebula) dirty 3
+- verified: npm run typecheck exit0; npm test 204 files 2979 pass (fresh-worktree LF normalization of resources/agent-access.mjs and scripts/build-swap-core.mjs, no content diff); src/agent-wallet 50 tests incl. real DPAPI round trip with command-line check and the real bundle over stdio; real runtime manual check: create via DPAPI, live Sepolia balance read, limits, Stop persisted across restart, payout refused while stopped; page at desktop and 375px. Electron e2e not run (no desktop code changed). GitHub CI pending (unpushed).
+- Agent wallet add-on phase 2 committed 221a36c: DPAPI-direct key protection (owner rules: stdin/stdout only, fixed script, add-on entropy, fail closed), separate seed vault with HMAC state, PBKDF2 owner passphrase, Stop, Sepolia ETH payouts within caps to owner payout ids. Testnet only, no external security review, no live payout signed.
+- next: Owner review of phase 2, then optional small live Sepolia payout test by the owner; phase 3 swaps; Nebula add-on host step; D2 release signing key.
+
+### 2026-12-01T03:10-04:00 · claude · verify · 5f5a1a9 (claude/agent-wallet-nebula) dirty 3
+- verified: wallet: src/agent-wallet 53 tests, tsc node exit0; cross-repo: wallet sign + Nebula verify on the real 807KB bundle. Nebula: npm test 200 (199 pass, 1 existing skip); live Electron dev run with throwaway profile and test key: install, connector running, tab page rendered (real DPAPI wallet created through page), uninstall removed tab/connector/files, no page errors, page secret absent from Settings.
+- Agent wallet add-on: Ed25519 release signing (scripts/agent-wallet-release.mjs, 94b3f60) + single-instance lock; Nebula add-on host on Nebula branch claude/eager-hawking-c8e3c5 commit 8014ca6 (Settings > Add-ons, signed install, tab, connector, safe uninstall). No key pinned yet: install refuses until owner runs keygen and pins the public key.
+- next: Owner: run keygen, pin public key in Nebula addons.mjs, sign and install; then a small live Sepolia payout. Later: GitHub Releases download, phase 3 swaps.
+
+### 2026-12-01T13:52-04:00 · claude · claim · 57208c6 (claude/agent-wallet-nebula) dirty 2
+- scoped lease aw-p1r4: Agent wallet rev4 phase1: mainnet multi-chain fifth target
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T21:52-04:00
+
+### 2026-12-01T14:18-04:00 · claude · checkpoint · 2d075a1 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: aw-p1r4
+- verified: 2d075a1 (claude/agent-wallet-nebula) dirty 3 | HEAD 2d075a1 local only (EOL-only dirty: resources/agent-access.mjs, scripts/build-swap-core.mjs, not committed): npm run typecheck exit0; npm test 207 files 3000 pass 5 skip; src/agent-wallet 71 tests; build:agent-wallet + check:agent-wallet up to date; real bundle over stdio in bundle.test. GitHub CI: pending (unpushed). verify:ci not run. | 2026-12-01T14:18-04:00
+- Rev4 phase1 done at 2d075a1 (b768d7d seams/fifth target, 07a1a23 send engine+adapters, 9195ad7 tools+page, 2d075a1 docs). Tools: agent_wallet_send replaces payout; agent_wallet_limits renamed agent_wallet_settings; status/addresses/balances/history/quote/action unchanged. Strict: ETH+Monad (native, ERC-20), SOL, ADA, BTC P2WPKH. One-step: 17 other EVM chains, SPL tokens, TRX, DOGE. Polkadot read-only. No live broadcast, no real funds. Screenshots: side-session-notes/local_789cab33.../phase1-shots (1280/375, light/dark, 0px overflow, 0 console errors).
+- next: Owner: sign 0.4.0 release, update Nebula skill tool name limits->settings, then small real-funds test per chain send path before funding. Phase 2 swaps next.
+
+### 2026-12-01T14:18-04:00 · claude · handoff · 2d075a1 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: aw-p1r4
+- Phase 1 rev4 committed locally, not pushed.
+- next: Phase 2 swaps in a new session.
+### 2026-12-01T04:06-04:00 · codex · note · 57208c6 (codex/agent-approval-guard) dirty 2
+- Exact-approval guard implemented in isolated codex/agent-approval-guard. checkEvmCall/checkEvmTypedData/checkSolanaInstructions enforce direct exact approvals, refuse permits/Permit2/operator grants/spending-order signatures and malformed inputs; conservative login schema only. All5TS targets pass; npm.cmd test206files3129pass5skip including147guardtests. Evidence .local-artifacts/agent-approval-guard/unit.log. Full verify:ci awaits serialized browser slot; GitHub CI pending unpushed changes. No real funds or key-directory access. Authoritative scoped lease lives in original source repository ledger.
+
+### 2026-12-01T04:34-04:00 · codex · verify · 6fba0b4 (codex/agent-approval-guard) dirty 1
+- Feature6fba0b4a9e4ca484da83649d06befa5fccd8626a passes CI=1 npm.cmd run verify:ci exit0: all5TypeScript targets,206unitfiles3129passed5skipped, fresh Electron/extension/injection builds,111Playwright passed1skipped, audit0critical6high6moderate.147targeted approval-guard tests pass. No real-funds transactions. Evidence .local-artifacts/agent-approval-guard/verify-ci.log and verify-ci.exitcode=0;38generated tracked PNGs archived under generated-snapshots with manifest and baseline-hash restored. Only private evidence is untracked; GitHub CI pending unpushed commits. API is a direct-pattern approval gate, not arbitrary-contract/CPI proof; service-generated intent and final Stop/origin/simulation checks remain mandatory.
+### 2026-12-01T04:15-04:00 · codex · note · 57208c6 (codex/agent-dapp-trust) dirty 8
+- Prompt B isolated branch codex/agent-dapp-trust: pure dappTrust classifier and frozen generated429hosts from432AppHub apps; malformed plooshy-island website excluded. Exact host or dot-subdomain only, explicit HTTPS/443, unsafe/lookalike/userinfo/IP/local/trailing-dot/malformed input fails closed. Node addon never imports renderer.
+- Local CI=1 npm.cmd run verify:ci exits0: all5TypeScript targets;207unit files3075passed5skipped including93new tests; fresh desktop/extension/injection builds;111Playwright passed1skipped workers1; critical audit0critical6high6moderate. Evidence .local-artifacts/dapp-trust/verify-ci.log and verify-ci.exitcode.37generated tracked screenshots archived/restored. GitHub CI pending unpushed changes; no push/merge or real-funds action. Authoritative source scoped lease dapp-trust is released after commit.
+
+### 2026-12-01T15:28-04:00 · claude · claim · f9c1cad (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-phase2-swaps: Agent wallet rev4 phase 2: swaps via core routes, exact approvals
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:28-04:00
+
+### 2026-12-01T18:55-04:00 · claude · checkpoint · 2907bdd (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-phase2-swaps
+- verified: 2907bdd (claude/agent-wallet-nebula) dirty 3 | 2907bdd local: npm run typecheck exit0; npm test 212 files 3265 pass 5 skip; build:agent-wallet + check:agent-wallet ok; real bundle stdio tools/list=9. GitHub CI: pending (unpushed). | 2026-12-01T18:55-04:00
+- Phase 2 swaps committed ca24010..2907bdd (not pushed). Core change: getSwapQuote optional {refuse} host rule (other targets unchanged). Swap gate seams scoped to swap-executor (tx-sender, cardano-cip30, @solana/web3.js). Live READ-ONLY quotes via agent store config + Worker client tag (no secret): 0x/1inch(exact approval)/Relay/Jupiter accepted; Uniswap refused (Permit2/execute envelope). No swap executed or broadcast; no real funds. Evidence .local-artifacts/agent-swaps/ (probe logs, stdio.jsonl, shots/).
+- next: Phase 3 (dApps). Before funding: small real-funds swap per route (EVM same-chain, EVM cross-chain, Solana Jupiter, Cardano, NEAR Intents); Solana/Cardano/NEAR swap execution never exercised even offline.
+
+### 2026-12-01T18:55-04:00 · claude · handoff · 2907bdd (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-phase2-swaps
+- Phase 2 done locally; lease released.
+
+### 2026-12-01T19:28-04:00 · claude · claim · 09ecc11 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-doge-receipt: Dogecoin send receipt check (QA blocker O03)
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:28-04:00
+
+### 2026-12-01T19:31-04:00 · claude · handoff · f5a01a7 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-doge-receipt
+- Dogecoin receipt check committed 3568c57/f5a01a7 (not pushed). Local: typecheck exit0; npm test 3268 pass 5 skip; build+check:agent-wallet ok; live read-only receipt of public DOGE tx confirmed (exact) / unknown (amount+1). GitHub CI: pending (unpushed). QA O03 code blocker cleared; O02 Tron unchanged by owner decision.
+- next: Codex: update QA O03 note and F01 swap rows; update Gemma skill for 0.5.0 swap tools.
+
+### 2026-12-01T19:56-04:00 · claude · claim · f615d52 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-page-style: Agent page styled like Magic Money (display only)
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T23:56-04:00
+
+### 2026-12-01T20:03-04:00 · claude · handoff · 35150d9 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-page-style
+- Page restyled to Magic Money look; committed. Local: typecheck exit0; npm test 3268 pass; build+check ok; screenshots .local-artifacts/agent-swaps/shots/mm-*. Bundle changed: owner must re-sign before installing. GitHub CI pending (unpushed).
+
+### 2026-12-01T20:35-04:00 · claude · claim · 1927f6d (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-retire-chains: Remove Blast and Abstract from agent wallet
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T22:35-04:00
+
+### 2026-12-01T20:38-04:00 · claude · handoff · a7b76f8 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-retire-chains
+- Blast/Abstract retired from agent wallet; committed. Local: typecheck exit0; npm test 3270 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed). Desktop wallet chain list NOT changed.
+
+### 2026-12-01T20:45-04:00 · claude · claim · dc51130 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-custom-networks: Owner-approved custom EVM networks in agent wallet
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T04:45-04:00
+
+### 2026-12-01T20:58-04:00 · claude · handoff · 217d832 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-custom-networks
+- Custom EVM networks committed (add-on 0.6.0). Local: typecheck exit0; npm test 3280 pass 5 skip; build+check ok; networks tests mutation-checked. No live network added. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
+- next: Owner: sign, install 0.6.0 in Nebula, add BNB (chain 56) in Custom networks. Codex: Gemma skill should mention agent_wallet_request_network (only when the owner asks).
+
+### 2026-12-01T21:03-04:00 · claude · claim · 2d96df8 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-open-restore: Stale opening page fix + restore from seed phrase
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T03:03-04:00
+
+### 2026-12-01T21:08-04:00 · claude · handoff · dafa166 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-open-restore
+- Committed dafa166: page re-checks while opening (root cause of 'breaks on update': stale page, wallet fine); restore from seed + replace unopenable wallet. Local: typecheck exit0; npm test 3286 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed).
+- next: Nebula title-bar reload/update button: awaiting owner decision (auto-sign or not).
+
+### 2026-12-01T21:24-04:00 · claude · claim · bf9a7e7 (claude/agent-wallet-nebula) dirty 2
+- scoped lease addon-package: Single-file signed add-on package
+- resources: checkout/c:/tmp/mmw-agent, scripts/agent-wallet-release.mjs
+- until: 2026-12-02T00:24-04:00
+
+### 2026-12-01T21:31-04:00 · claude · handoff · ee26d3d (claude/agent-wallet-nebula) dirty 3
+- scoped lease: addon-package
+- Single-file .nbaddon from signing (3770c70) + docs. Nebula side 55c72f4 (Add-ons drop folder). Local tests pass both repos. Not pushed.
+
+### 2026-12-01T21:39-04:00 · claude · claim · 0c12b47 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-dapps: Rev4 phase 3: agent wallet dApp signing + host transport
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T03:39-04:00
+
+### 2026-12-02T00:00-04:00 · claude · handoff · 9a2a21a (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-dapps
+- Rev4 phase3 dApps: MM commits 79dbf76 071a048 cda431d 9a2a21a (add-on 0.7.0). Local: typecheck exit0; npm test 3306 pass/5 skip; build+check ok. Nebula worktree C:/tmp/nebula-dapp branch claude/wallet-dapp-host (95da31f merge of codex/wallet-dapp-bridge, 69fad02 host client): npm test 339 pass/1 skip; e2e vs built bundle pass; Electron real-addon smoke pass, shots .local-artifacts/agent-dapps/. Live OpenSea gets EIP-6963 announce but its More Wallet Options list is fixed (not listed). GitHub CI pending (unpushed). Bundle changed: owner must re-sign 0.7.0.
+- next: Owner: OK to update Nebula main (its uncommitted HANDOFF_LOG.md rotation blocks fast-forward); rebuild Nebula package while closed; sign 0.7.0.

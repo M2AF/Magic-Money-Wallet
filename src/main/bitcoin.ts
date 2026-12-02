@@ -35,9 +35,9 @@ function btcMode(): { testnet: boolean; esplora: string[]; network: typeof btc.N
     : { testnet, esplora: BITCOIN_ESPLORA, network: btc.NETWORK, explorer: 'https://mempool.space/tx' }
 }
 
-interface BtcUtxo { txid: string; vout: number; value: bigint }
+export interface BtcUtxo { txid: string; vout: number; value: bigint }
 
-async function esploraGet(path: string, timeout = 12_000): Promise<Response | null> {
+export async function esploraGet(path: string, timeout = 12_000): Promise<Response | null> {
   for (const base of btcMode().esplora) {
     try {
       const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(timeout) })
@@ -48,7 +48,7 @@ async function esploraGet(path: string, timeout = 12_000): Promise<Response | nu
 }
 
 // Confirmed + mempool UTXOs (Esplora /address/{addr}/utxo).
-async function fetchBitcoinUtxos(address: string): Promise<BtcUtxo[]> {
+export async function fetchBitcoinUtxos(address: string): Promise<BtcUtxo[]> {
   const res = await esploraGet(`/address/${address}/utxo`)
   if (!res) throw new Error('Could not reach a Bitcoin node to list UTXOs')
   const json = await res.json() as Array<{ txid: string; vout: number; value: number }>
@@ -69,7 +69,7 @@ export async function getBitcoinAddressBalance(address: string): Promise<{ confi
 }
 
 // Esplora /fee-estimates → { "1": rate, "6": rate, … } sat/vB. ~3-block target.
-async function feePerVByte(): Promise<bigint> {
+export async function feePerVByte(): Promise<bigint> {
   const res = await esploraGet('/fee-estimates', 8_000)
   if (res) {
     try {

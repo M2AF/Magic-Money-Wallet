@@ -3,3 +3,7 @@
 # rule and silently break matching. Force LF everywhere, on every platform.
 resources/magic-guard/*.txt text eol=lf
 android/app/src/main/assets/magic-guard/*.txt text eol=lf
+
+# Vitest imports this build script; a CRLF checkout breaks the dynamic import.
+scripts/build-agent-wallet.mjs text eol=lf
+scripts/agent-wallet-release.mjs text eol=lf
