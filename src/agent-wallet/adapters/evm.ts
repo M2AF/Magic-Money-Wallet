@@ -16,9 +16,9 @@ import {
   recoverTransactionAddress, formatUnits, type Hex, type PublicClient, type TransactionSerialized,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { EVM_CHAINS, evmReadClient, estimateEvmFee, sendEvmTransaction, type SendAsset } from '../../main/tx-sender'
+import { EVM_CHAINS, customEvmSenders, evmReadClient, estimateEvmFee, sendEvmTransaction, type SendAsset } from '../../main/tx-sender'
 import { getEvmPrivateKey } from '../seams/wallet-core'
-import { AGENT_CONFIG } from '../seams/secure-store'
+import { agentConfig } from '../seams/secure-store'
 import type { AgentChain } from '../chains'
 import type { AgentTx, OneStepAdapter, Plan, Receipt, StrictAdapter, TokenInfo } from '../engine'
 import { cleanText } from '../text'
@@ -35,7 +35,7 @@ const pad = (address: string) => `0x${address.slice(2).toLowerCase().padStart(64
 
 /** Wallet's own RPC set for a chain (primary node first, then public fallbacks). */
 export function evmRpc(chainId: number): EvmRpc {
-  const client = evmReadClient(chainId, AGENT_CONFIG)
+  const client = evmReadClient(chainId, agentConfig())
   if (!client) throw new Error('Unsupported EVM network.')
   return client as unknown as EvmRpc
 }
@@ -43,7 +43,7 @@ export function evmRpc(chainId: number): EvmRpc {
 export function evmBroadcast(chainKey: string): EvmBroadcast {
   const entry = EVM_CHAINS[chainKey]
   if (!entry) throw new Error('Unsupported EVM network.')
-  const client = createPublicClient({ chain: entry.chain, transport: http(entry.rpcUrl(AGENT_CONFIG), { timeout: 20_000, retryCount: 0 }) })
+  const client = createPublicClient({ chain: entry.chain, transport: http(entry.rpcUrl(agentConfig()), { timeout: 20_000, retryCount: 0 }) })
   return raw => client.request({ method: 'eth_sendRawTransaction', params: [raw] }, { retryCount: 0 }) as Promise<string>
 }
 
@@ -149,9 +149,13 @@ export function oneStepEvmAdapter(chain: AgentChain, rpc: () => EvmRpc): OneStep
   return {
     kind: 'one-step',
     async prepare(tx, from) {
+      // The core's sendEvmTransaction falls back to Ethereum for a chain key it does not
+      // know. Refuse here, before signing, unless the key resolves to this exact chain id.
+      const entry = customEvmSenders(agentConfig())[chain.id] ?? EVM_CHAINS[chain.id]
+      if (!entry || entry.chain.id !== chain.chainId) throw new Error(`${chain.name} is not a network the wallet can send on right now.`)
       const r = rpc()
       if (await r.getChainId() !== chain.chainId) throw new Error(`RPC network is not ${chain.name}.`)
-      const fee = await estimateEvmFee(from, tx.to, tx.amount, AGENT_CONFIG, chain.id, asset(tx))
+      const fee = await estimateEvmFee(from, tx.to, tx.amount, agentConfig(), chain.id, asset(tx))
       const balance = await r.getBalance({ address: getAddress(from) })
       if (!tx.asset && balance < BigInt(tx.amountRaw)) throw new Error(`Not enough ${chain.symbol}.`)
       if (tx.asset) {
@@ -161,7 +165,7 @@ export function oneStepEvmAdapter(chain: AgentChain, rpc: () => EvmRpc): OneStep
       return { estimatedFee: cleanText(fee.fee, 40), feeSymbol: chain.symbol }
     },
     async send(tx, _from, mnemonic) {
-      const result = await sendEvmTransaction(mnemonic, tx.to, tx.amount, AGENT_CONFIG, chain.id, 0, asset(tx))
+      const result = await sendEvmTransaction(mnemonic, tx.to, tx.amount, agentConfig(), chain.id, 0, asset(tx))
       return { hash: result.txHash, explorerUrl: result.explorerUrl }
     },
     async receipt(tx, from): Promise<Receipt> {

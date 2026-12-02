@@ -15,12 +15,15 @@ import { validateAddress } from '../main/address-validate'
 import { nativeAddress } from '../main/x402-native-validation'
 import { agentText } from '../main/agent-access-core'
 import type { WalletAddresses } from '../main/wallet-core'
+import { agentConfig } from './seams/secure-store'
 
 export type Family = 'evm' | 'solana' | 'cardano' | 'bitcoin' | 'tron' | 'dogecoin' | 'polkadot'
 export type SendPath = 'strict' | 'one-step' | 'none'
 export interface AgentChain {
   id: string; name: string; family: Family; symbol: string; decimals: number
   chainId?: number; path: SendPath; tokens: boolean; explorer: string
+  /** A custom EVM network the owner added or approved (id "custom-<chainId>"). */
+  custom?: boolean
 }
 
 /**
@@ -30,6 +33,12 @@ export interface AgentChain {
  * never reconciled or resent. The desktop wallet's own chain list is unchanged.
  */
 export const RETIRED_CHAINS: readonly string[] = Object.freeze(['blast', 'abstract'])
+/**
+ * Built-in chains the core can send on but has no balance reader for (BNB Smart
+ * Chain is in tx-sender, not in chain-config's balance list). The owner adds them
+ * as a custom network instead, which gets balances, tokens, sends and swaps.
+ */
+export const CUSTOM_ONLY_CHAINS: readonly string[] = Object.freeze(['bsc'])
 
 /** EVM chain ids on the strict path (revision 4: Ethereum and Monad). */
 export const STRICT_EVM = new Set([1, 143])
@@ -41,7 +50,7 @@ const EVM_NAMES: Record<string, string> = {
 }
 
 export const AGENT_CHAINS: readonly AgentChain[] = Object.freeze([
-  ...Object.entries(EVM_CHAINS).filter(([id]) => !RETIRED_CHAINS.includes(id)).map(([id, e]): AgentChain => ({
+  ...Object.entries(EVM_CHAINS).filter(([id]) => !RETIRED_CHAINS.includes(id) && !CUSTOM_ONLY_CHAINS.includes(id)).map(([id, e]): AgentChain => ({
     id, name: EVM_NAMES[id] ?? e.chain.name, family: 'evm', symbol: e.nativeSymbol, decimals: e.chain.nativeCurrency.decimals,
     chainId: e.chain.id, path: STRICT_EVM.has(e.chain.id) ? 'strict' : 'one-step', tokens: true, explorer: e.explorer,
   })),
@@ -59,14 +68,27 @@ export const SOLANA_MAINNET = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' as const
 export const CARDANO_MAINNET = 'cardano:mainnet' as const
 
 /** A chain id a journal record may carry: a current agent chain or a retired one. */
+export const CUSTOM_ID = /^custom-[1-9][0-9]{0,15}$/
+/** A chain id a journal record may carry: a current, retired or custom chain (a removed custom network's records stay valid). */
 export function knownChainId(id: unknown): boolean {
-  return typeof id === 'string' && (AGENT_CHAINS.some(c => c.id === id) || RETIRED_CHAINS.includes(id))
+  return typeof id === 'string' && (AGENT_CHAINS.some(c => c.id === id) || RETIRED_CHAINS.includes(id) || CUSTOM_ONLY_CHAINS.includes(id) || CUSTOM_ID.test(id))
 }
+
+/** The owner's custom EVM networks, as agent chains (one-step path, 18-decimal native coin, ERC-20 tokens). */
+export function customChains(): AgentChain[] {
+  return agentConfig().customChains.map(c => ({
+    id: c.id, name: c.name, family: 'evm' as const, symbol: c.nativeSymbol, decimals: 18, chainId: c.chainId,
+    path: 'one-step' as const, tokens: true, explorer: c.explorerUrl ? `${c.explorerUrl}/tx` : '', custom: true,
+  }))
+}
+/** Built-in agent chains plus the owner's custom networks. */
+export function allChains(): AgentChain[] { return [...AGENT_CHAINS, ...customChains()] }
 
 export function agentChain(raw: unknown): AgentChain {
   const id = agentText(raw, 'chain', 32).toLowerCase()
-  const chain = AGENT_CHAINS.find(c => c.id === id)
-  if (!chain) throw new Error(`Unknown chain. Use one of: ${AGENT_CHAINS.map(c => c.id).join(', ')}.`)
+  const chains = allChains()
+  const chain = chains.find(c => c.id === id)
+  if (!chain) throw new Error(`Unknown chain. Use one of: ${chains.map(c => c.id).join(', ')}.`)
   return chain
 }
 

@@ -38,14 +38,14 @@ import { checkEvmCall, checkSolanaInstructions, SPL_TOKEN_PROGRAM, SPL_TOKEN_202
 import { CURATED_SWAP_TOKENS } from '../shared/swap-curated-tokens'
 import { CARDANO_LOVELACE, NATIVE_EVM_SENTINEL, SOL_NATIVE_MINT, isNativeSwapAddress, isValidSwapAddress, swapAssetKey } from '../shared/swap-token-identity'
 import { approvalSpender, isNativeEvmAddress } from '../shared/swap-execution-checks'
-import { AGENT_CHAINS, RETIRED_CHAINS, agentChain, type AgentChain } from './chains'
+import { AGENT_CHAINS, RETIRED_CHAINS, agentChain, customChains, type AgentChain } from './chains'
 import { chainBusy, swapUnresolved, type AgentSwap, type Receipt, type SendEngine, type SwapDestination } from './engine'
 import { SwapGate, approveData, withSwapGate, type SwapGatePlan } from './swap-gate'
 import { cleanText } from './text'
 
 /** EVM chain ids the core swap executor signs for (src/main/swap-executor.ts EVM_CHAIN_ID). */
 export const SWAP_EVM_CHAIN_ID: Readonly<Record<string, number>> = Object.freeze({
-  ethereum: 1, arbitrum: 42161, optimism: 10, base: 8453, polygon: 137, avalanche: 43114, bsc: 56, monad: 143,
+  ethereum: 1, arbitrum: 42161, optimism: 10, base: 8453, polygon: 137, avalanche: 43114, monad: 143,
   gnosis: 100, apechain: 33139, robinhood: 4663, arc: 5042, ronin: 2020, soneium: 1868,
   worldchain: 480, zora: 7777777, hyperevm: 999,
 })
@@ -87,8 +87,12 @@ const hash = (h: unknown) => typeof h === 'string' && /^[A-Za-z0-9]{16,128}$/.te
 
 function swapChain(raw: unknown, which: string): AgentChain {
   const chain = agentChain(raw)
-  if (!SWAP_CHAINS.includes(chain.id)) throw new SwapRefusal(`${which}: swaps support ${SWAP_CHAINS.join(', ')}.`)
+  if (!SWAP_CHAINS.includes(chain.id) && !chain.custom) throw new SwapRefusal(`${which}: swaps support ${SWAP_CHAINS.join(', ')} and the owner's custom networks.`)
   return chain
+}
+/** Numeric EVM chain id for a swap chain: built-in, or one of the owner's custom networks. */
+export function evmChainIdFor(chain: string): number | undefined {
+  return SWAP_EVM_CHAIN_ID[chain] ?? customChains().find(c => c.id === chain)?.chainId
 }
 
 /** Resolve a token by address (or "native"). Curated entries first; otherwise decimals are read on chain. */
@@ -97,11 +101,13 @@ export async function resolveToken(core: SwapCore, chain: AgentChain, raw: unkno
   const address = /^native$/i.test(text)
     ? chain.family === 'evm' ? NATIVE_EVM_SENTINEL : chain.id === 'solana' ? SOL_NATIVE_MINT : CARDANO_LOVELACE
     : text
-  if (!isValidSwapAddress(chain.id, address)) throw new SwapRefusal(`${which} must be "native" or a token ${chain.family === 'evm' ? 'contract address' : chain.id === 'solana' ? 'mint address' : 'unit (policy id + asset name hex)'} on ${chain.name}; symbols are not accepted.`)
-  const key = swapAssetKey(chain.id, address)
+  // A custom network is EVM: its token addresses follow the EVM rules (never curated).
+  const rules = chain.custom ? 'ethereum' : chain.id
+  if (!isValidSwapAddress(rules, address)) throw new SwapRefusal(`${which} must be "native" or a token ${chain.family === 'evm' ? 'contract address' : chain.id === 'solana' ? 'mint address' : 'unit (policy id + asset name hex)'} on ${chain.name}; symbols are not accepted.`)
+  const key = swapAssetKey(rules, address)
   const curated = CURATED_SWAP_TOKENS.find(t => t.chain === chain.id && swapAssetKey(t.chain, t.address) === key)
   if (curated) return { address: curated.address, decimals: curated.decimals, symbol: curated.symbol, curated: true }
-  if (isNativeSwapAddress(chain.id, address)) return { address, decimals: chain.decimals, symbol: chain.symbol, curated: true }
+  if (isNativeSwapAddress(rules, address)) return { address, decimals: chain.decimals, symbol: chain.symbol, curated: !chain.custom }
   if (chain.id === 'cardano') throw new SwapRefusal('Cardano tokens outside the wallet\'s curated list are not supported for agent swaps yet.')
   let info: { decimals: number; symbol: string }
   try { info = await core.token(chain, address) } catch (e) { throw new SwapRefusal(`Token details unavailable: ${errText(e)}`) }
@@ -127,7 +133,7 @@ export function planRoute(quote: NormalizedSwapQuote, own: string, destination: 
     if (!t || !sameAddr(quote.toChain, t.recipient, destination) || !sameAddr(chain, t.refundTo, own)) throw new SwapRefusal('NEAR Intents terms do not name the agent wallet as recipient and refund address.')
   }
   const base: SwapGatePlan = { chainId: null, token: null, spender: null, sellAmountRaw: sell, evmSwap: null, solanaMessage: null, nearIntentsDeposit: near, own }
-  const chainId = SWAP_EVM_CHAIN_ID[chain]
+  const chainId = evmChainIdFor(chain)
   if (chainId) {
     const sellsNative = isNativeEvmAddress(quote.fromTokenAddress)
     const plan: SwapGatePlan = { ...base, chainId, token: sellsNative ? null : quote.fromTokenAddress }
@@ -225,12 +231,15 @@ export class SwapEngine {
     const from = swapChain(args.fromChain, 'fromChain'), to = swapChain(args.toChain, 'toChain')
     const sell = String(args.sellAmountRaw), slippageBps = Number(args.slippageBps)
     const [a, b] = await Promise.all([resolveToken(this.core, from, args.fromToken, 'fromToken'), resolveToken(this.core, to, args.toToken, 'toToken')])
-    if (from.id === to.id && swapAssetKey(from.id, a.address) === swapAssetKey(to.id, b.address)) throw new SwapRefusal('fromToken and toToken are the same token.')
+    const rules = from.custom ? 'ethereum' : from.id
+    if (from.id === to.id && swapAssetKey(rules, a.address) === swapAssetKey(rules, b.address)) throw new SwapRefusal('fromToken and toToken are the same token.')
     const identity = this.identity(from, to)
     if (!identity.sourceAddress || !identity.destinationAddress) throw new SwapRefusal('The agent wallet has no address on one of these chains.')
     const request: SwapQuoteRequest = {
       fromChain: from.id as SwapChain, toChain: to.id as SwapChain, fromToken: a.address, toToken: b.address, fromSymbol: a.symbol, toSymbol: b.symbol,
       sellAmountRaw: sell, slippageBps, taker: identity.sourceAddress, toAddress: identity.destinationAddress, fromDecimals: a.decimals, toDecimals: b.decimals,
+      // A custom network is known to the providers only by its numeric id (the core's fallback).
+      ...(from.custom ? { fromChainId: from.chainId } : {}), ...(to.custom ? { toChainId: to.chainId } : {}),
     }
     let res: SwapQuoteResponse
     try { res = await this.core.quote(request) } catch (e) { return { available: false, reason: `Quote unavailable: ${errText(e)}` } }

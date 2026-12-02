@@ -237,9 +237,33 @@ Signing paths, strongest first:
    real-funds test before the owner relies on it. No external security
    review.
 
+   **Custom EVM networks (owner decision 2026-12-01, add-on 0.6.0):** any EVM
+   chain can be added, user initiated only. Gemma can call
+   `agent_wallet_request_network` {name, chainId, rpcUrl, nativeSymbol,
+   explorerUrl?} when the owner tells it to; the request does nothing until the
+   owner clicks Approve in the tab (no passphrase: Gemma cannot click the
+   page, so the click is the proof the owner wanted it). The owner can also add
+   or remove networks there. The wallet cannot tell an owner instruction from
+   a web page's, which is why approval is the gate. Every add or approval
+   checks: https RPC without credentials; the RPC's live `eth_chainId` equals
+   the stated id; chain ids the wallet knows (built-in or retired) are refused,
+   so a "new chain" can never be an existing one in disguise (a test send on it
+   would be a real transaction on that chain). Networks live in the
+   authenticated state (`config.networks`, `config.networkRequests`) and are
+   installed into the agent store (`setAgentCustomChains` / `agentConfig()`),
+   so the core's own custom-network support gives balances, tokens, sends
+   (one-step path, 18-decimal native coin, ERC-20) and swaps (the numeric chain
+   id is sent to the providers; routes exist only where they support the chain).
+   A one-step send refuses, before signing, a chain key the core cannot resolve
+   to that exact chain id (the core would otherwise fall back to Ethereum).
+   Removing a network waits for any unresolved send or swap on it; its records
+   stay. BNB Smart Chain is no longer a built-in agent chain (the core can send
+   on it but has no balance reader); add it as a custom network (chain id 56).
+   Tested offline with a fake chain-id reader; no live network was added.
+
    **Retired chains (owner decision 2026-12-01):** Blast and Abstract are
    sunsetting or already shut down, so the agent wallet no longer uses them
-   (`RETIRED_CHAINS` in `src/agent-wallet/chains.ts`): 17 EVM chains remain
+   (`RETIRED_CHAINS` in `src/agent-wallet/chains.ts`): 16 built-in EVM chains remain (BNB is now a custom network, see above)
    for sends and swaps. Old journal records on a retired chain still load and
    are shown, but are never reconciled or resent. The desktop wallet's own
    chain list is not changed by this.

@@ -13,9 +13,9 @@ const record: AgentTx = { id: 'x', requestId: 'r1', chain: 'ethereum', path: 'st
 const holdings = { balances: [{ chain: 'ethereum', name: 'Ethereum', symbol: 'ETH', amount: '0.5', usd: 1500, error: null }], tokens: [], tokenErrors: {}, fetchedAt: 5 }
 function wallet(overrides: Partial<WalletAccess> = {}): WalletAccess {
   return { exists: () => true, openError: () => null, addresses: () => ({ ethereum: '0x1111111111111111111111111111111111111111', bitcoin: 'bc1qagent' }), stopped: () => false,
-    settings: () => ({ payouts: [{ id: 'p1', label: 'Mine', family: 'evm', address: OWNER }], stoppedReason: null }), holdings: async () => holdings,
+    settings: () => ({ payouts: [{ id: 'p1', label: 'Mine', family: 'evm', address: OWNER }], stoppedReason: null, networks: [], networkRequests: [] }), holdings: async () => holdings,
     history: () => ({ transactions: [record], legacy: [], swaps: [] }), send: vi.fn(async () => record), action: vi.fn(async () => ({ ...record, state: 'confirmed' as const })),
-    quote: vi.fn(async () => ({ available: false, reason: 'No route available.' })), swap: vi.fn(async () => { throw new Error('not in this test') }), ...overrides }
+    requestNetwork: vi.fn(async () => { throw new Error('not in this test') }), quote: vi.fn(async () => ({ available: false, reason: 'No route available.' })), swap: vi.fn(async () => { throw new Error('not in this test') }), ...overrides }
 }
 const SEND = { requestId: 'r1', chain: 'ethereum', to: OWNER, amount: '0.001' }
 
@@ -23,26 +23,32 @@ describe('agent wallet service tools', () => {
   it('lists read tools plus exactly two funds-moving tools (send, swap), with display targets; no owner tools', () => {
     const tools = new AgentWalletService().tools()
     expect(tools.map(t => t.name)).toEqual(['agent_wallet_status', 'agent_wallet_addresses', 'agent_wallet_balances', 'agent_wallet_history',
-      'agent_wallet_quote', 'agent_wallet_settings', 'agent_wallet_send', 'agent_wallet_swap', 'agent_wallet_action'])
+      'agent_wallet_quote', 'agent_wallet_settings', 'agent_wallet_send', 'agent_wallet_swap', 'agent_wallet_request_network', 'agent_wallet_action'])
     for (const t of tools) {
       expect(t.inputSchema.additionalProperties).toBe(false)
       expect(TOOL_TARGETS[t.name]).toBeTruthy()
     }
-    expect(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name)).toEqual(['agent_wallet_send', 'agent_wallet_swap'])
+    expect(tools.filter(t => t.annotations.destructiveHint).map(t => t.name)).toEqual(['agent_wallet_send', 'agent_wallet_swap'])
+    expect(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name)).toEqual(['agent_wallet_send', 'agent_wallet_swap', 'agent_wallet_request_network'])
     const swap = tools.find(t => t.name === 'agent_wallet_swap')!
     expect(swap.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true })
     expect(swap.description).toMatch(/SWAP REAL FUNDS on mainnet/)
     expect(Object.keys(swap.inputSchema.properties)).toEqual(['requestId', 'quoteId'])
     expect(TOOL_TARGETS.agent_wallet_swap).toBe('swap-button')
     const q = tools.find(t => t.name === 'agent_wallet_quote')!
-    expect((q.inputSchema.properties.fromChain as { enum: string[] }).enum).toEqual(expect.arrayContaining(['ethereum', 'base', 'monad', 'solana', 'cardano']))
-    expect((q.inputSchema.properties.fromChain as { enum: string[] }).enum.some(c => /bitcoin|tron|dogecoin|polkadot|monero|zcash|midnight/.test(c))).toBe(false)
+    for (const c of ['ethereum', 'base', 'monad', 'solana', 'cardano', 'custom-<chainId>']) expect(q.description).toContain(c)
+    expect(q.description).not.toMatch(/bitcoin|tron|dogecoin|polkadot|monero|zcash|midnight/)
     const send = tools.find(t => t.name === 'agent_wallet_send')!
     expect(send.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true })
     expect(send.description).toMatch(/REAL FUNDS on mainnet/)
-    const chains = (send.inputSchema.properties.chain as { enum: string[] }).enum
-    expect(chains).toEqual(expect.arrayContaining(['ethereum', 'monad', 'solana', 'cardano', 'bitcoin', 'tron', 'dogecoin', 'base', 'arbitrum']))
-    expect(chains.some(c => /monero|zcash|midnight|sepolia|polkadot/.test(c))).toBe(false)
+    // Chains are validated by the wallet (built-ins plus the owner's custom networks), so the schema lists them in words.
+    for (const c of ['ethereum', 'monad', 'solana', 'cardano', 'bitcoin', 'tron', 'dogecoin', 'base', 'arbitrum', 'custom-<chainId>']) expect(send.description).toContain(c)
+    expect(send.description).not.toMatch(/monero|zcash|midnight|sepolia|polkadot/)
+    const net = tools.find(t => t.name === 'agent_wallet_request_network')!
+    expect(net.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    expect(net.description).toMatch(/ONLY when the owner asked you/)
+    expect(net.description).toMatch(/until the owner approves/)
+    expect(TOOL_TARGETS.agent_wallet_request_network).toBe('networks')
     expect(tools.some(t => /sign|create|seed|stop|resume|configure|approve|reveal|resolve|payouts$/.test(t.name))).toBe(false)
   })
   it('reports an absent wallet and never claims signing', async () => {
@@ -67,7 +73,7 @@ describe('agent wallet service tools', () => {
     await expect(s.call('agent_wallet_balances', {})).rejects.toThrow('not a zero balance')
   })
   it('status reflects a stopped wallet; an unopenable wallet fails closed', async () => {
-    expect(await new AgentWalletService(wallet({ stopped: () => true, settings: () => ({ payouts: [], stoppedReason: 'Stopped by the owner.' }) })).call('agent_wallet_status', {}))
+    expect(await new AgentWalletService(wallet({ stopped: () => true, settings: () => ({ payouts: [], stoppedReason: 'Stopped by the owner.', networks: [], networkRequests: [] }) })).call('agent_wallet_status', {}))
       .toMatchObject({ stopped: true, signing: 'stopped', stoppedReason: 'Stopped by the owner.' })
     const broken = new AgentWalletService(wallet({ openError: () => 'Windows key protection is unavailable.' }))
     expect(await broken.call('agent_wallet_status', {})).toMatchObject({ exists: true, signing: 'unavailable', message: 'Windows key protection is unavailable.' })

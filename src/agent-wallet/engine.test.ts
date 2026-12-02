@@ -261,7 +261,7 @@ describe('send engine', () => {
       transactions: [{ id: 'x', requestId: 'old', payoutId: 'p1', to: OWNER, valueRaw: '5', chainId: 11155111, state: 'confirmed', txHash: HASH(1), createdAt: 7 }] }
     const { state, migrated } = migrateState(v1)
     expect(migrated).toBe(true)
-    expect(state).toEqual({ version: 2, config: { payouts: [{ id: 'p1', label: 'Mine', family: 'evm', address: OWNER }], stopped: true, stoppedReason: 'Stopped by the owner.' }, transactions: [],
+    expect(state).toEqual({ version: 2, config: { payouts: [{ id: 'p1', label: 'Mine', family: 'evm', address: OWNER }], stopped: true, stoppedReason: 'Stopped by the owner.', networks: [], networkRequests: [] }, transactions: [],
       legacy: [{ requestId: 'old', to: OWNER, valueRaw: '5', state: 'confirmed', txHash: HASH(1), createdAt: 7 }], swaps: [] })
     expect(() => migrateState({ version: 3 })).toThrow('Invalid')
   })

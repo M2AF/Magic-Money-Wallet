@@ -67,7 +67,7 @@ describe('agent wallet bundle', () => {
       expect(code).toBe(0)
       const replies = stdout.trim().split('\n').map(l => JSON.parse(l))
       expect(replies.map(r => r.id)).toEqual([1, 2, 3, 4])
-      expect(replies[1].result.tools).toHaveLength(9)
+      expect(replies[1].result.tools).toHaveLength(10)
       expect(JSON.parse(replies[2].result.content[0].text)).toMatchObject({ exists: false, environment: 'mainnet', signing: 'unavailable' })
       expect(JSON.parse(replies[3].result.content[0].text)).toMatchObject({ exists: false })
       expect(replies[1].result.tools.map((t: { name: string }) => t.name)).toContain('agent_wallet_send')

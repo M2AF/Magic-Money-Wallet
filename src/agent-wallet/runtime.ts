@@ -7,7 +7,8 @@
  */
 import { agentArgs } from '../main/agent-access-core'
 import type { WalletAccess } from './core'
-import { AGENT_CHAINS, ownAddress } from './chains'
+import { allChains, ownAddress } from './chains'
+import { knownNameFor, liveChainId, type ChainIdReader } from './networks'
 import { SendEngine, initialState, unresolved, type Adapters } from './engine'
 import { SwapEngine, swapView, type SwapCore } from './swaps'
 import { liveSwapCore } from './swaps-live'
@@ -23,6 +24,8 @@ export interface OwnerControls {
   stop(): void
   resume(body: unknown): Promise<void>
   reveal(body: unknown): Promise<{ seed: string }>
+  /** Custom networks: add, approve or decline Gemma's request, remove. A click in the owner page; no passphrase (Gemma cannot click). */
+  network(body: unknown): Promise<Record<string, unknown>>
   resolve(body: unknown): Promise<Record<string, unknown>>
 }
 
@@ -36,7 +39,7 @@ export class AgentWalletRuntime {
   private cache: { at: number; value: Promise<Holdings> } | null = null
 
   constructor(readonly vault: AgentWalletVault, adapters: Adapters = chainAdapters(), private fetchers?: Fetchers, private now: () => number = Date.now,
-    swapCore: SwapCore = liveSwapCore()) {
+    swapCore: SwapCore = liveSwapCore(), private readChainId: ChainIdReader = liveChainId) {
     this.engine = new SendEngine(vault, adapters, now)
     this.swaps = new SwapEngine(this.engine, swapCore, () => {
       const a = this.vault.addresses()
@@ -59,7 +62,7 @@ export class AgentWalletRuntime {
   }
   private addressMap(): Record<string, string> {
     const a = this.vault.addresses()
-    return Object.fromEntries(AGENT_CHAINS.map(c => [c.id, ownAddress(a, c.family)]))
+    return Object.fromEntries(allChains().map(c => [c.id, ownAddress(a, c.family)]))
   }
   /** Shared, short-lived cache so the page and the agent do not hammer the providers. */
   private holdings(): Promise<Holdings> {
@@ -78,7 +81,8 @@ export class AgentWalletRuntime {
       openError: () => this.error ?? (this.vault.exists() && !this.vault.isOpen() ? 'Agent wallet is still opening. Retry shortly.' : null),
       addresses: () => { this.ready(); return this.addressMap() },
       stopped: () => { this.ready(); return this.engine.stopped() },
-      settings: () => { this.ready(); const c = this.engine.snapshot().config; return { payouts: c.payouts, stoppedReason: c.stoppedReason } },
+      settings: () => { this.ready(); const c = this.engine.snapshot().config; return { payouts: c.payouts, stoppedReason: c.stoppedReason, networks: c.networks, networkRequests: c.networkRequests } },
+      requestNetwork: async args => { this.ready(); return this.engine.requestNetwork(args, this.readChainId) },
       holdings: () => this.holdings(),
       history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy, swaps: s.swaps } },
       send: async args => { this.ready(); const tx = await this.engine.send(args); this.cache = null; return tx },
@@ -100,7 +104,8 @@ export class AgentWalletRuntime {
         if (!this.vault.exists()) return { exists: false }
         if (this.error || !this.vault.isOpen()) return { exists: true, error: this.error ?? 'Opening…' }
         const s = this.engine.snapshot()
-        return { exists: true, address: this.vault.address(), addresses: this.addressMap(), chains: AGENT_CHAINS.map(c => ({ id: c.id, name: c.name, symbol: c.symbol, path: c.path })),
+        return { exists: true, address: this.vault.address(), addresses: this.addressMap(), chains: allChains().map(c => ({ id: c.id, name: c.name, symbol: c.symbol, path: c.path, custom: !!c.custom })),
+          networks: s.config.networks, networkRequests: s.config.networkRequests.map(r => ({ ...r, knownAs: knownNameFor(r.chainId) })),
           payouts: s.config.payouts, stopped: this.engine.stopped(), stoppedReason: s.config.stoppedReason,
           sends: s.transactions.slice(-30).reverse().map(t => ({ requestId: t.requestId, chain: t.chain, to: t.to, amountRaw: t.amountRaw, decimals: t.decimals, symbol: t.symbol,
             state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt, unresolved: unresolved(t) })),
@@ -134,6 +139,21 @@ export class AgentWalletRuntime {
         this.ready()
         await this.vault.verifyOwner(passphrase)
         return { seed: await this.vault.revealSeed() }
+      },
+      network: async raw => {
+        const input = body(raw, ['action', 'requestId', 'network', 'name', 'chainId', 'rpcUrl', 'nativeSymbol', 'explorerUrl'], ['action'])
+        this.ready()
+        const fields = Object.fromEntries(Object.entries(input).filter(([k]) => ['name', 'chainId', 'rpcUrl', 'nativeSymbol', 'explorerUrl'].includes(k)))
+        let result: Record<string, unknown>
+        switch (input.action) {
+          case 'add': result = { network: await this.engine.addNetwork(fields, this.readChainId) }; break
+          case 'approve': result = { network: await this.engine.approveNetwork(input.requestId, this.readChainId) }; break
+          case 'decline': this.engine.declineNetwork(input.requestId); result = { declined: true }; break
+          case 'remove': this.engine.removeNetwork(input.network); result = { removed: true }; break
+          default: throw new Error('Unknown network action.')
+        }
+        this.cache = null
+        return changed(result)
       },
       resolve: async raw => {
         const input = body(raw, ['passphrase', 'requestId'])

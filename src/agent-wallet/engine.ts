@@ -19,6 +19,9 @@ import { isAddress } from 'viem'
 import { agentText } from '../main/agent-access-core'
 import { RETIRED_CHAINS, agentChain, knownChainId, ownAddress, recipientFor, toRaw, type AgentChain, type Family } from './chains'
 import type { AgentWalletVault } from './vault'
+import type { CustomChain } from '../main/secure-store'
+import { setAgentCustomChains } from './seams/secure-store'
+import { MAX_NETWORKS, MAX_REQUESTS, checkNetwork, newRequest, validNetwork, type ChainIdReader, type NetworkRequest } from './networks'
 
 export type TxState = 'preparing' | 'signing' | 'submitted' | 'unknown' | 'confirmed' | 'reverted' | 'failed'
 export type Plan = Record<string, string | number | string[]>
@@ -29,7 +32,13 @@ export interface AgentTx {
   txHash: string | null; explorerUrl: string | null; confirmations: number; finalized: boolean; error: string | null
 }
 export interface PayoutAddress { id: string; label: string; family: Family; address: string }
-export interface WalletConfig { payouts: PayoutAddress[]; stopped: boolean; stoppedReason: string | null }
+export interface WalletConfig {
+  payouts: PayoutAddress[]; stopped: boolean; stoppedReason: string | null
+  /** Custom EVM networks the owner added or approved. */
+  networks: CustomChain[]
+  /** Networks Gemma asked for; nothing happens until the owner approves one. */
+  networkRequests: NetworkRequest[]
+}
 /** Sepolia payout records from revision 3, kept read-only for the audit trail. */
 export interface LegacyRecord { requestId: string; to: string; valueRaw: string; state: string; txHash: string | null; createdAt: number }
 /** Destination-side evidence for a swap, exactly as the core's status reader reported it. Never inferred from a quote. */
@@ -96,22 +105,24 @@ export function chainBusy(s: WalletState, chain: string): boolean {
 }
 
 export function initialState(): WalletState {
-  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null }, transactions: [], legacy: [], swaps: [] }
+  return { version: 2, config: { payouts: [], stopped: false, stoppedReason: null, networks: [], networkRequests: [] }, transactions: [], legacy: [], swaps: [] }
 }
 
 /** Revision 3 state (Sepolia payouts with caps) → revision 4. Payout addresses stay as EVM shortcuts; caps are dropped. */
 export function migrateState(loaded: Record<string, unknown>): { state: WalletState; migrated: boolean } {
   if (loaded.version === 2) {
-    // Phase 1 state has no swap journal; an absent list is an empty one.
-    if (loaded.swaps === undefined) return { state: { ...(loaded as unknown as WalletState), swaps: [] }, migrated: true }
-    return { state: loaded as unknown as WalletState, migrated: false }
+    // Older state has no swap journal or custom networks; absent lists are empty ones.
+    const st = loaded as unknown as WalletState
+    const config = st.config as Partial<WalletConfig> | undefined
+    if (loaded.swaps !== undefined && config && config.networks !== undefined && config.networkRequests !== undefined) return { state: st, migrated: false }
+    return { state: { ...st, swaps: st.swaps ?? [], config: { ...(st.config ?? {}), networks: config?.networks ?? [], networkRequests: config?.networkRequests ?? [] } as WalletConfig }, migrated: true }
   }
   const old = loaded as { version?: number; config?: { payouts?: Array<{ id: string; label: string; address: string }>; stopped?: boolean; stoppedReason?: string | null }; transactions?: Array<Record<string, unknown>> }
   if (old.version !== 1 || !old.config || !Array.isArray(old.transactions)) throw new Error('Invalid agent wallet state.')
   const payouts = (old.config.payouts ?? []).map(p => ({ id: p.id, label: p.label, family: 'evm' as const, address: p.address }))
   const legacy = old.transactions.map(t => ({ requestId: String(t.requestId), to: String(t.to), valueRaw: String(t.valueRaw), state: String(t.state),
     txHash: typeof t.txHash === 'string' ? t.txHash : null, createdAt: Number(t.createdAt) || 0 }))
-  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null }, transactions: [], legacy, swaps: [] }, migrated: true }
+  return { state: { version: 2, config: { payouts, stopped: old.config.stopped === true, stoppedReason: old.config.stoppedReason ?? null, networks: [], networkRequests: [] }, transactions: [], legacy, swaps: [] }, migrated: true }
 }
 
 export function validateState(s: WalletState): void {
@@ -119,7 +130,9 @@ export function validateState(s: WalletState): void {
     || !Array.isArray(s.swaps) || s.swaps.length > MAX_TX) throw new Error('Invalid agent wallet state.')
   const c = s.config
   if (typeof c.stopped !== 'boolean' || !Array.isArray(c.payouts) || c.payouts.length > MAX_PAYOUTS
-    || c.payouts.some(p => !p || typeof p.id !== 'string' || typeof p.label !== 'string' || !FAMILIES.includes(p.family) || typeof p.address !== 'string')) throw new Error('Invalid agent wallet config.')
+    || c.payouts.some(p => !p || typeof p.id !== 'string' || typeof p.label !== 'string' || !FAMILIES.includes(p.family) || typeof p.address !== 'string')
+    || !Array.isArray(c.networks) || c.networks.length > MAX_NETWORKS || !c.networks.every(validNetwork) || new Set(c.networks.map(n => n.chainId)).size !== c.networks.length
+    || !Array.isArray(c.networkRequests) || c.networkRequests.length > MAX_REQUESTS || !c.networkRequests.every(r => validNetwork(r) && typeof r.requestId === 'string')) throw new Error('Invalid agent wallet config.')
   const ids = new Set<string>(), requests = new Set<string>()
   for (const t of s.transactions) {
     if (!t || typeof t.id !== 'string' || ids.has(t.id) || typeof t.requestId !== 'string' || requests.has(t.requestId) || !knownChainId(t.chain)
@@ -155,11 +168,12 @@ export class SendEngine {
       if (t.state === 'signing') { t.state = 'unknown'; t.error = 'Interrupted while signing or sending. Check the chain; never resend.'; changed = true }
     }
     this.state = loaded
+    setAgentCustomChains(loaded.config.networks)
     this.stopFlag = loaded.config.stopped
     if (changed) this.save(loaded)
     return this.state
   }
-  private save(next: WalletState): void { validateState(next); this.vault.writeState(next); this.state = next }
+  private save(next: WalletState): void { validateState(next); this.vault.writeState(next); this.state = next; setAgentCustomChains(next.config.networks) }
   private commit(change: (s: WalletState) => void): void { const next = copy(this.load()); change(next); this.save(next) }
 
   snapshot(): WalletState { return copy(this.load()) }
@@ -175,6 +189,48 @@ export class SendEngine {
   resume(): void {
     this.commit(s => { s.config.stopped = false; s.config.stoppedReason = null })
     this.stopFlag = false
+  }
+
+  // ── Custom networks (user initiated: Gemma requests, the owner approves) ──
+  /** Agent tool: ask the owner to add a network. Checked now (shape, reserved ids, live chain id); does nothing until approved. */
+  async requestNetwork(input: Record<string, unknown>, read?: ChainIdReader): Promise<NetworkRequest> {
+    const s = this.load()
+    if (s.config.networkRequests.length >= MAX_REQUESTS) throw new Error(`${MAX_REQUESTS} network requests are already waiting for the owner.`)
+    const net = await checkNetwork(input, s.config.networks, read)
+    const pending = this.load().config.networkRequests.find(r => r.chainId === net.chainId)
+    if (pending) return copy(pending)
+    const request = newRequest(net, this.now())
+    this.commit(st => { st.config.networkRequests.push(request) })
+    return copy(request)
+  }
+  /** Owner-only: add a network directly. */
+  async addNetwork(input: Record<string, unknown>, read?: ChainIdReader): Promise<CustomChain> {
+    const net = await checkNetwork(input, this.load().config.networks, read)
+    this.commit(st => { st.config.networks.push(net); st.config.networkRequests = st.config.networkRequests.filter(r => r.chainId !== net.chainId) })
+    return copy(net)
+  }
+  /** Owner-only: approve one of Gemma's requests. The chain id is read live again first. */
+  async approveNetwork(requestId: unknown, read?: ChainIdReader): Promise<CustomChain> {
+    const id = agentText(requestId, 'requestId', 16)
+    const request = this.load().config.networkRequests.find(r => r.requestId === id)
+    if (!request) throw new Error('No pending network request with that id.')
+    const { requestId: _r, requestedAt: _t, ...fields } = request
+    return this.addNetwork({ ...fields, chainId: fields.chainId }, read)
+  }
+  /** Owner-only: decline one of Gemma's requests. */
+  declineNetwork(requestId: unknown): void {
+    const id = agentText(requestId, 'requestId', 16)
+    if (!this.load().config.networkRequests.some(r => r.requestId === id)) throw new Error('No pending network request with that id.')
+    this.commit(st => { st.config.networkRequests = st.config.networkRequests.filter(r => r.requestId !== id) })
+  }
+  /** Owner-only: remove a network. Refused while a send or swap on it is unresolved; its records stay in the journal. */
+  removeNetwork(networkId: unknown): void {
+    const id = agentText(networkId, 'network', 32)
+    const s = this.load()
+    if (!s.config.networks.some(n => n.id === id)) throw new Error('No custom network with that id.')
+    if (this.busy) throw new Error('A send or swap is in progress. Try again in a moment.')
+    if (chainBusy(s, id)) throw new Error('A send or swap on that network is not resolved yet. Resolve it first.')
+    this.commit(st => { st.config.networks = st.config.networks.filter(n => n.id !== id) })
   }
 
   /** Owner-only: named payout shortcuts ("pay the owner"). Not a restriction: sends may go to any address. */

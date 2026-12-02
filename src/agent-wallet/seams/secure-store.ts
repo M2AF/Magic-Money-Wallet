@@ -4,13 +4,14 @@
  * The add-on build aliases every `./secure-store` import in the chain code to
  * this module, so the owner's Magic Money vault, config and caches are never
  * bundled or reachable. What it provides:
- *   - a fixed MAINNET config (no testnet, no privacy mode, no custom chains,
- *     no user keys) that a file edit cannot change;
+ *   - a fixed MAINNET config (no testnet, no privacy mode, no user keys) that a
+ *     file edit cannot change, plus the custom EVM networks the owner approved
+ *     (authenticated state; see setAgentCustomChains);
  *   - small in-memory read caches (token metadata, NFT floors);
  *   - NO seed. `loadMnemonic` always throws: the agent's own seed is unsealed by
  *     the vault (vault.ts) and passed explicitly to the signer for one call.
  */
-import type { WalletConfig, FloorCacheEntry, TokenMetaCacheEntry, TokenBalanceCacheEntry, OnchainScanCacheEntry } from '../../main/secure-store'
+import type { WalletConfig, CustomChain, FloorCacheEntry, TokenMetaCacheEntry, TokenBalanceCacheEntry, OnchainScanCacheEntry } from '../../main/secure-store'
 import { CLIENT_TAG, WORKER_URL } from '../../main/worker-endpoint'
 
 export type { WalletConfig, CustomChain, CustomToken, CustomNft, FloorCacheEntry, TokenMetaCacheEntry, TokenBalanceCacheEntry, OnchainScanCacheEntry } from '../../main/secure-store'
@@ -26,7 +27,24 @@ export const AGENT_CONFIG: Readonly<WalletConfig> = Object.freeze({
   customNfts: Object.freeze([]) as unknown as WalletConfig['customNfts'],
 })
 
-export function loadConfig(): WalletConfig { return AGENT_CONFIG as WalletConfig }
+/**
+ * Custom EVM networks the OWNER added (or approved) in the add-on page; they live
+ * in the authenticated state and are installed here by the send engine. Never
+ * set from tool input directly. `agentConfig()` is AGENT_CONFIG plus these.
+ */
+let customChains: readonly CustomChain[] = Object.freeze([])
+let current: Readonly<WalletConfig> | null = null
+export function setAgentCustomChains(list: readonly CustomChain[]): void {
+  customChains = Object.freeze(list.map(c => Object.freeze({ ...c })))
+  current = null
+}
+/** The config every core call uses: the fixed mainnet config plus the owner's custom networks. */
+export function agentConfig(): Readonly<WalletConfig> {
+  current ??= Object.freeze({ ...AGENT_CONFIG, customChains: customChains as unknown as WalletConfig['customChains'] })
+  return current
+}
+
+export function loadConfig(): WalletConfig { return agentConfig() as WalletConfig }
 export function saveConfig(_config: Partial<WalletConfig>): void { throw new Error('The agent wallet config is fixed.') }
 
 /** The agent store never holds or returns a seed (see the module comment). */

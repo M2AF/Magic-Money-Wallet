@@ -97,6 +97,9 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
 .usd{color:var(--muted);font-size:12px}
 .scroll{overflow:auto;max-height:480px}
 .payrow{display:grid;grid-template-columns:140px 1fr 2fr;gap:6px;margin:4px 0}
+.netform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 10px}
+.request{border:1px solid var(--warn);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:rgba(245,158,11,.08)}
+.request strong{font-family:var(--display)}
 .seed{padding:10px;border:1px dashed var(--danger);border-radius:10px;margin-top:8px}
 .active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),.6),0 0 24px rgba(var(--accent-rgb),.25)}
 [hidden]{display:none!important}
@@ -172,6 +175,21 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
     <p id="seed" class="seed mono" hidden></p><p id="reveal-msg" role="status"></p>
   </section>
 
+  <section class="wide" data-target="networks" aria-labelledby="h-net"><h2 id="h-net">Custom networks</h2>
+    <p class="muted">Any EVM chain, added by you. Gemma can only ask: a request does nothing until you approve it here. The wallet reads the chain id from the RPC and refuses chain ids it already knows.</p>
+    <div id="net-requests"></div>
+    <ol id="networks"></ol><p id="networks-empty" class="muted">No custom networks.</p>
+    <details id="net-add" hidden><summary>Add a network</summary>
+      <div class="netform"><label>Name<input id="n-name" maxlength="40" placeholder="BNB Smart Chain"></label>
+      <label>Chain id<input id="n-id" inputmode="numeric" placeholder="56"></label>
+      <label>RPC URL (https)<input id="n-rpc" class="mono" placeholder="https://bsc-dataseed.bnbchain.org"></label>
+      <label>Native symbol<input id="n-sym" maxlength="10" placeholder="BNB"></label>
+      <label>Explorer (optional)<input id="n-exp" class="mono" placeholder="https://bscscan.com"></label></div>
+      <div class="row"><button class="primary" id="n-add" type="button">Check and add</button></div>
+    </details>
+    <p id="net-msg" role="status"></p>
+  </section>
+
   <section class="wide" data-target="sends" aria-labelledby="h-sends"><h2 id="h-sends">Sends</h2>
     <ol id="sends"></ol><p id="sends-empty" class="muted">No sends yet.</p>
     <details id="resolve-edit" hidden><summary>Clear an uncertain send or swap</summary>
@@ -195,7 +213,7 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
   var ICONS=${scriptJson(CHAIN_ICONS)};
   function $(id){return document.getElementById(id)}
   var cursor=$('cursor'),label=$('cursor-label'),list=$('activity'),empty=$('activity-empty');
-  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_swap:'swap',agent_wallet_action:'status check'};
+  var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_swap:'swap',agent_wallet_request_network:'network request',agent_wallet_action:'status check'};
   var current=null, chains=[], balances={}, lastState=null, lastPayouts=null;
   function place(){ if(!current) return; var r=current.getBoundingClientRect();
     cursor.style.transform='translate('+Math.round(r.left+Math.min(Math.max(r.width-30,0),48))+'px,'+Math.round(r.top+14)+'px)'; }
@@ -282,7 +300,33 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
       var b=d&&link(d.destExplorerUrl); if(b){ b.textContent=' destination'; li.appendChild(b) }
       wl.appendChild(li); });
     $('swaps-empty').hidden=!!(o.swaps&&o.swaps.length);
+    renderNetworks(o);
   }
+  function host(u){ try{ return new URL(u).host }catch(_){ return '?' } }
+  function renderNetworks(o){
+    $('net-add').hidden=!OWNER||!o.address;
+    var nl=$('networks'); nl.textContent='';
+    (o.networks||[]).forEach(function(n){ var li=document.createElement('li');
+      li.textContent=n.name+' · chain id '+n.chainId+' · '+n.nativeSymbol+' · '+host(n.rpcUrl)+' ';
+      if(OWNER){ var b=document.createElement('button'); b.type='button'; b.textContent='Remove';
+        b.onclick=function(){ netAction({action:'remove',network:n.id},'Removed.') }; li.appendChild(b) }
+      nl.appendChild(li) });
+    $('networks-empty').hidden=!!(o.networks&&o.networks.length);
+    var rq=$('net-requests'); rq.textContent='';
+    (o.networkRequests||[]).forEach(function(r){ var d=document.createElement('div'); d.className='request';
+      var t=document.createElement('div'); var st=document.createElement('strong'); st.textContent='Gemma asks to add a network'; t.appendChild(st); d.appendChild(t);
+      var dl=document.createElement('dl'); dd(dl,'Name',r.name); dd(dl,'Chain id',String(r.chainId)+(r.knownAs?' (this is '+r.knownAs+')':''));
+      dd(dl,'RPC',r.rpcUrl); dd(dl,'Symbol',r.nativeSymbol); if(r.explorerUrl) dd(dl,'Explorer',r.explorerUrl); d.appendChild(dl);
+      var note=document.createElement('p'); note.className='muted'; note.textContent='Approve only if you asked Gemma to add this network.'; d.appendChild(note);
+      if(OWNER){ var row=document.createElement('div'); row.className='row';
+        var ok=document.createElement('button'); ok.type='button'; ok.className='primary'; ok.textContent='Approve';
+        ok.onclick=function(){ netAction({action:'approve',requestId:r.requestId},'Approved and added.') };
+        var no=document.createElement('button'); no.type='button'; no.textContent='Decline';
+        no.onclick=function(){ netAction({action:'decline',requestId:r.requestId},'Declined.') };
+        row.appendChild(ok); row.appendChild(no); d.appendChild(row) }
+      rq.appendChild(d) });
+  }
+  function netAction(body,done){ say('net-msg','Checking…'); post('network',body).then(function(){ say('net-msg',done); refresh(true) }).catch(function(e){ say('net-msg',e.message,true) }) }
   function renderHoldings(h){
     if(!h.ok){ $('bal-msg').textContent=h.error||'Balances unavailable right now.'; return }
     balances={}; var sum=0, missing=0; (h.balances||[]).forEach(function(b){ balances[b.chain]=b; if(typeof b.usd==='number') sum+=b.usd; else if(b.error) missing++ });
@@ -318,6 +362,9 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
     post('payouts',{passphrase:$('p-pass').value,payouts:payouts})
       .then(function(){ $('p-pass').value=''; say('payouts-msg','Saved.'); lastPayouts=null; $('payouts-edit').open=false; refresh(false) })
       .catch(function(e){ say('payouts-msg',e.message,true) }).then(function(){ b.disabled=false }); };
+  $('n-add').onclick=function(){ var id=$('n-id').value.trim();
+    netAction({action:'add',name:$('n-name').value.trim(),chainId:/^[0-9]+$/.test(id)?Number(id):id,rpcUrl:$('n-rpc').value.trim(),nativeSymbol:$('n-sym').value.trim(),
+      explorerUrl:$('n-exp').value.trim()},'Added.') };
   $('stop-btn').onclick=function(){ post('stop').then(function(){ say('stop-msg','Stopped.'); refresh(false) }).catch(function(e){ say('stop-msg',e.message,true) }) };
   $('resume-btn').onclick=function(){ post('resume',{passphrase:$('resume-pass').value}).then(function(){ $('resume-pass').value=''; say('stop-msg','Resumed.'); refresh(false) }).catch(function(e){ say('stop-msg',e.message,true) }) };
   $('resolve-btn').onclick=function(){ post('resolve',{passphrase:$('r-pass').value,requestId:$('r-id').value.trim()})

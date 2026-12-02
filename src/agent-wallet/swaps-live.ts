@@ -13,7 +13,7 @@ import { getCrossSwapStatus, getSwapQuote } from '../main/swap-proxy'
 import { executeBoundSwap, SwapPreflightError } from '../main/swap-executor'
 import { setSwapSessionPersistence } from '../main/swap-sessions'
 import { readJsonObjectFile, writeJsonObjectFileAtomic, type JsonMapFs } from '../main/atomic-json-map-file'
-import { AGENT_CONFIG } from './seams/secure-store'
+import { agentConfig } from './seams/secure-store'
 import { evmRpc, evmToken, type EvmRpc } from './adapters/evm'
 import { solanaConnection, splToken } from './adapters/native'
 import type { Receipt } from './engine'
@@ -36,10 +36,10 @@ export async function evmSwapReceipt(rpc: EvmRpc, chainId: number, hash: string,
 export function liveSwapCore(): SwapCore {
   return {
     // The agent's exact-approval rules filter candidates before the core picks one.
-    quote: req => getSwapQuote(req, AGENT_CONFIG, { refuse: agentRouteRefusal(req) }),
-    execute: (bound, mnemonic, addresses) => executeBoundSwap(bound, mnemonic, AGENT_CONFIG, addresses, false),
+    quote: req => getSwapQuote(req, agentConfig(), { refuse: agentRouteRefusal(req) }),
+    execute: (bound, mnemonic, addresses) => executeBoundSwap(bound, mnemonic, agentConfig(), addresses, false),
     isPreflight: error => error instanceof SwapPreflightError,
-    status: req => getCrossSwapStatus(req, AGENT_CONFIG),
+    status: req => getCrossSwapStatus(req, agentConfig()),
     async sourceReceipt(chain, hash, from) {
       if (chain.family === 'evm') return evmSwapReceipt(evmRpc(chain.chainId!), chain.chainId!, hash, from)
       if (chain.id === 'solana') {

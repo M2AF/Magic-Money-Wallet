@@ -28,7 +28,9 @@ describe('retired chains', () => {
       expect(() => agentChain(id)).toThrow('Unknown chain')
       for (const t of AGENT_WALLET_TOOLS) expect(JSON.stringify(t.inputSchema)).not.toContain(`"${id}"`)
     }
-    expect(AGENT_CHAINS.filter(c => c.family === 'evm')).toHaveLength(17)
+    // BNB Smart Chain is added by the owner as a custom network (the core has no balance reader for the built-in one).
+    expect(AGENT_CHAINS.some(c => c.id === 'bsc')).toBe(false)
+    expect(AGENT_CHAINS.filter(c => c.family === 'evm')).toHaveLength(16)
   })
   it('old records on them still load, and checking one never reconciles or resends', async () => {
     dir = mkdtempSync(join(tmpdir(), 'agent-retired-'))
