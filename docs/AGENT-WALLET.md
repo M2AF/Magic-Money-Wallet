@@ -395,9 +395,19 @@ Signing paths, strongest first:
    to OpenSea). Sites that list EIP-6963 wallets (most wagmi/RainbowKit/Reown
    sites) should show it.
 
+   **Live OpenSea login (2026-12-02, owner-run, add-on 0.7.0 signed by the owner):**
+   Gemma, guided by Nebula's new `browser-wallet` skill, opened opensea.io, clicked Sign in,
+   picked "Nebula Agent Wallet" (OpenSea lists it as "Installed" in the main sign-in dialog;
+   earlier attempts went to WalletConnect), chose "Ethereum and 26 more" and clicked OpenSea's
+   "Sign in". The wallet signed the login message with no owner card (App Hub site) and the
+   profile `GemmaNebula` showed the agent's address. A login signature only: no transaction, no
+   funds. Two Nebula fixes were needed: wallet/dApp requests now load their skill by wording, and
+   links that ask for a new tab open in the research view instead of a popup window (which has
+   neither Gemma's tools nor the wallet provider).
+
    **Not verified in Phase 3:** no dApp transaction was signed or broadcast on
    a live network and no real funds were used; the EVM, Solana and Cardano
-   transaction paths ran only against fakes. No live dApp login was completed.
+   transaction paths ran only against fakes. A live login is the only live dApp use so far (see below).
    Not tried: Nebula's real packaged app (it was running, so not rebuilt) and a
    real owner-signed 0.7.0 release. Nested calls inside an EVM transaction are
    not decoded (simulation is the remaining check, as for swaps). No external
