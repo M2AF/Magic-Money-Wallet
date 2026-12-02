@@ -17,13 +17,13 @@
 import { formatUnits } from 'viem'
 import { agentArgs, agentText } from '../main/agent-access-core'
 import { AGENT_CHAINS, allChains } from './chains'
-import type { AgentSwap, AgentTx, LegacyRecord, PayoutAddress } from './engine'
+import type { AgentSwap, AgentTx, DappRecord, LegacyRecord, PayoutAddress } from './engine'
 import type { CustomChain } from '../main/secure-store'
 import type { NetworkRequest } from './networks'
 import type { Holdings } from './reads'
 import { SWAP_CHAINS, swapView } from './swaps'
 
-export const ADDON_VERSION = '0.6.0'
+export const ADDON_VERSION = '0.7.0'
 
 /** What the service can see of the agent's wallet. Implemented in runtime.ts. */
 export interface WalletAccess {
@@ -37,7 +37,7 @@ export interface WalletAccess {
   /** Ask the owner to add a custom EVM network. Nothing changes until the owner approves it in the page. */
   requestNetwork(args: Record<string, unknown>): Promise<NetworkRequest>
   holdings(): Promise<Holdings>
-  history(): { transactions: AgentTx[]; legacy: LegacyRecord[]; swaps: AgentSwap[] }
+  history(): { transactions: AgentTx[]; legacy: LegacyRecord[]; swaps: AgentSwap[]; dapp?: DappRecord[] }
   send(args: Record<string, unknown>): Promise<AgentTx>
   /** Swap estimate with a quoteId (no calldata), or available:false with a reason. */
   quote(args: Record<string, unknown>): Promise<Record<string, unknown>>
@@ -197,7 +197,10 @@ export class AgentWalletService {
       }
       case 'agent_wallet_history': {
         const h = w.history()
-        return { exists: true, sends: h.transactions.map(sendView).reverse(), swaps: h.swaps.map(swapView).reverse(), note: 'Incoming transfers are not listed in this version.' }
+        // dApp records: the origin is a site's (untrusted) name; signatures are never repeated here.
+        const dapp = (h.dapp ?? []).map(d => ({ requestId: d.requestId, site: agentText(d.origin, 'origin', 300), method: d.method, chain: d.chain, appHub: d.trusted,
+          ownerApproved: d.approvedByOwner, state: d.state, txHash: d.txHash, explorerUrl: d.explorerUrl, error: d.error, createdAt: d.createdAt })).reverse()
+        return { exists: true, sends: h.transactions.map(sendView).reverse(), swaps: h.swaps.map(swapView).reverse(), dapp, note: 'Incoming transfers are not listed in this version.' }
       }
       case 'agent_wallet_quote': return { exists: true, ...(await w.quote(args)) }
       case 'agent_wallet_swap': return swapView(await w.swap(args))

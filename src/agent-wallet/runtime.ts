@@ -9,12 +9,14 @@ import { agentArgs } from '../main/agent-access-core'
 import type { WalletAccess } from './core'
 import { allChains, ownAddress } from './chains'
 import { knownNameFor, liveChainId, type ChainIdReader } from './networks'
-import { SendEngine, initialState, unresolved, type Adapters } from './engine'
+import { SendEngine, dappUnresolved, initialState, unresolved, type Adapters, type TxState } from './engine'
 import { SwapEngine, swapView, type SwapCore } from './swaps'
 import { liveSwapCore } from './swaps-live'
 import { chainAdapters } from './adapters'
 import { readHoldings, type Fetchers, type Holdings } from './reads'
 import { AgentWalletVault, checkPassphrase, checkSeed } from './vault'
+import { DappService, type DappNet } from './dapp'
+import { liveDappNet } from './dapp-live'
 
 export interface OwnerControls {
   view(): Record<string, unknown>
@@ -88,7 +90,7 @@ export class AgentWalletRuntime {
       settings: () => { this.ready(); const c = this.engine.snapshot().config; return { payouts: c.payouts, stoppedReason: c.stoppedReason, networks: c.networks, networkRequests: c.networkRequests } },
       requestNetwork: async args => { this.ready(); return this.engine.requestNetwork(args, this.readChainId) },
       holdings: () => this.holdings(),
-      history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy, swaps: s.swaps } },
+      history: () => { this.ready(); const s = this.engine.snapshot(); return { transactions: s.transactions, legacy: s.legacy, swaps: s.swaps, dapp: s.dapp } },
       send: async args => { this.ready(); const tx = await this.engine.send(args); this.cache = null; return tx },
       quote: async args => { this.ready(); return this.swaps.quote(args) },
       swap: async args => { this.ready(); const w = await this.swaps.swap(args); this.cache = null; return w },
@@ -98,6 +100,24 @@ export class AgentWalletRuntime {
         return swap ?? this.engine.action(args)
       },
     }
+  }
+
+  /** The dApp service (revision 4 phase 3), reached only over the host channel. */
+  dapp(net: DappNet = liveDappNet(), onChange: () => void = () => {}): DappService {
+    const engine = this.engine
+    return new DappService({
+      ready: () => this.ready(),
+      addresses: () => this.vault.addresses(),
+      engine: {
+        snapshot: () => engine.snapshot(),
+        mutate: change => { engine.mutate(change); this.cache = null; onChange() },
+        exclusive: op => engine.exclusive(op),
+        epoch: () => engine.epoch(),
+        assertRunning: epoch => engine.assertRunning(epoch),
+        stopped: () => engine.stopped(),
+        withSeed: use => engine.withSeed(use),
+      },
+    }, net, this.now)
   }
 
   owner(onChange: () => void): OwnerControls {
@@ -112,7 +132,11 @@ export class AgentWalletRuntime {
           networks: s.config.networks, networkRequests: s.config.networkRequests.map(r => ({ ...r, knownAs: knownNameFor(r.chainId) })),
           payouts: s.config.payouts, stopped: this.engine.stopped(), stoppedReason: s.config.stoppedReason,
           sends: s.transactions.slice(-30).reverse().map(t => ({ requestId: t.requestId, chain: t.chain, to: t.to, amountRaw: t.amountRaw, decimals: t.decimals, symbol: t.symbol,
-            state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt, unresolved: unresolved(t) })),
+            state: t.state, txHash: t.txHash, explorerUrl: t.explorerUrl, error: t.error, createdAt: t.createdAt, unresolved: unresolved(t) }))
+            .concat(s.dapp.filter(d => d.kind === 'tx').slice(-30).reverse().map(d => ({ requestId: d.requestId, chain: d.chain, to: d.to ?? d.origin,
+              amountRaw: d.valueRaw ?? '0', decimals: d.family === 'evm' ? 18 : d.family === 'solana' ? 9 : 6, symbol: `dApp ${d.method} · ${d.origin.replace(/^https:\/\//, '')}`,
+              state: d.state as TxState, txHash: d.txHash, explorerUrl: d.explorerUrl, error: d.error, createdAt: d.createdAt, unresolved: dappUnresolved(d) })))
+            .sort((x, y) => y.createdAt - x.createdAt).slice(0, 30),
           swaps: s.swaps.slice(-30).reverse().map(swapView),
           legacy: s.legacy.length }
       },
