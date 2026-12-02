@@ -177,6 +177,11 @@ export class SendEngine {
   private commit(change: (s: WalletState) => void): void { const next = copy(this.load()); change(next); this.save(next) }
 
   snapshot(): WalletState { return copy(this.load()) }
+  /** Forget the loaded state (the wallet files were replaced by a restore). Refused mid-operation. */
+  reset(): void {
+    if (this.busy) throw new Error('A send or swap is in progress.')
+    this.state = null; this.stopFlag = false; this.stopEpoch++
+  }
   stopped(): boolean { return this.stopFlag || this.load().config.stopped }
 
   /** Kill switch: in memory first, so even a failed disk write stops signing. Persists across restarts. */

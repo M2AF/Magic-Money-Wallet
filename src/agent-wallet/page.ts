@@ -78,6 +78,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#00131f
 button.danger{border-color:var(--danger);color:var(--danger)}
 button:disabled{cursor:not-allowed;opacity:.55}
 .display{background:rgba(var(--accent-rgb),.08)}
+textarea{font:13px/1.5 var(--mono);width:100%;min-height:70px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--fg);resize:vertical}
 input,select{font:inherit;width:100%;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--fg)}
 input:focus,select:focus{outline:none;border-color:var(--line-strong)}
 select{background:var(--card-solid)}
@@ -137,6 +138,14 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
     <label>Repeat passphrase<input id="setup-pass2" type="password" autocomplete="new-password"></label>
     <div class="row"><button class="primary" id="setup-btn" type="button">Create agent wallet</button></div>
     <p id="setup-msg" role="status"></p>
+    <details id="restore-box"><summary>Restore from a seed phrase</summary>
+      <p class="muted">Bring back an agent wallet you backed up: type its 12 or 24 words. They stay on this PC and are protected by Windows like a new wallet.</p>
+      <label>Seed phrase<textarea id="rs-seed" autocomplete="off" spellcheck="false"></textarea></label>
+      <label>Owner passphrase (12+ characters)<input id="rs-pass" type="password" autocomplete="new-password"></label>
+      <label>Repeat passphrase<input id="rs-pass2" type="password" autocomplete="new-password"></label>
+      <div class="row"><button class="primary" id="restore-btn" type="button">Restore agent wallet</button></div>
+      <p id="restore-msg" role="status"></p>
+    </details>
   </section>
 
   <section class="wide" data-target="balances" aria-labelledby="h-bal"><h2 id="h-bal">Chains</h2>
@@ -166,6 +175,17 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
       <div class="row"><button class="primary" id="payouts-btn" type="button">Save shortcuts</button></div>
       <p id="payouts-msg" role="status"></p>
     </details>
+  </section>
+
+  <section id="replace" class="wide" hidden aria-labelledby="h-replace"><h2 id="h-replace">This wallet cannot be opened</h2>
+    <p class="muted">If Windows can no longer unlock it (for example a new PC or Windows account), restore it from its seed phrase. Your current passphrase is checked first; the old files are moved to a backup folder inside the wallet's data folder, never deleted.</p>
+    <p id="replace-reason" class="err"></p>
+    <label>Current owner passphrase<input id="rp-old" type="password" autocomplete="current-password"></label>
+    <label>Seed phrase<textarea id="rp-seed" autocomplete="off" spellcheck="false"></textarea></label>
+    <label>New owner passphrase (12+ characters, may be the same)<input id="rp-pass" type="password" autocomplete="new-password"></label>
+    <label>Repeat new passphrase<input id="rp-pass2" type="password" autocomplete="new-password"></label>
+    <div class="row"><button class="primary" id="replace-btn" type="button">Restore from seed phrase</button></div>
+    <p id="replace-msg" role="status"></p>
   </section>
 
   <section id="backup" hidden aria-labelledby="h-backup"><h2 id="h-backup">Back up the seed</h2>
@@ -275,6 +295,8 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
       :st.signing==='stopped'?'Stopped. No signing on any chain until you resume.':(st.message||'Unavailable.');
     $('mode').textContent=st.stopped?'Stopped':'Mainnet'; $('mode').className='pill'+(st.stopped?' stopped':'');
     $('setup').hidden=!OWNER||!!st.exists;
+    var broken=!!st.exists&&!o.address&&!!o.error&&o.error!=='Opening…';
+    $('replace').hidden=!OWNER||!broken; if(broken) $('replace-reason').textContent=o.error;
     $('fund-hint').hidden=!o.address; $('backup').hidden=!OWNER||!o.address; $('payouts-edit').hidden=!OWNER||!o.address; $('resolve-edit').hidden=!OWNER||!o.address;
     $('stop-btn').disabled=!OWNER||!o.address||!!o.stopped; $('resume').hidden=!OWNER||!o.stopped;
     if(!o.address) $('bal-msg').textContent=st.exists?(o.error||'Opening…'):'No agent wallet yet.';
@@ -338,7 +360,11 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
       cell(tr,k.amount,'num'); cell(tr,k.asset,'mono addr'); body.appendChild(tr) });
     t.hidden=!(h.tokens&&h.tokens.length); $('tokens-empty').hidden=!t.hidden;
   }
+  // Until the wallet has opened, check again every 1.5 s (the service also announces it), at most a minute.
+  var openingChecks=0;
+  function stillOpening(s){ var st=s.status||{}; return !!st.exists&&(/still opening/i.test(st.message||'')||(s.owner&&s.owner.error==='Opening…')) }
   function refresh(withHoldings){ return fetch('state').then(function(r){return r.json()}).then(function(s){ lastState=s; render(s);
+      if(stillOpening(s)&&openingChecks<40){ openingChecks++; setTimeout(function(){ refresh(true) },1500) } else if(!stillOpening(s)) openingChecks=0;
       if(withHoldings&&s.owner&&s.owner.address){ $('bal-msg').textContent='Loading balances…';
         fetch('holdings').then(function(r){return r.json()}).then(function(h){ renderHoldings(h); render(lastState) }).catch(function(){ $('bal-msg').textContent='Balances unavailable right now.' }) }
       return s; })
@@ -351,6 +377,16 @@ ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-num
     else { refresh(e.tool==='agent_wallet_send'||e.tool==='agent_wallet_swap'||e.tool==='agent_wallet_balances'); setTimeout(function(){var a=document.querySelector('.active'); if(a) a.classList.remove('active')},900); }
   }catch(_){} };
   if(!OWNER) return;
+  $('restore-btn').onclick=function(){ var p=$('rs-pass').value;
+    if(p!==$('rs-pass2').value){ say('restore-msg','Passphrases do not match.',true); return }
+    var b=this; b.disabled=true; say('restore-msg','Restoring…');
+    post('restore',{passphrase:p,seed:$('rs-seed').value}).then(function(r){ $('rs-seed').value=''; $('rs-pass').value=''; $('rs-pass2').value='';
+      say('restore-msg','Restored '+r.address+'.'); refresh(true) }).catch(function(e){ say('restore-msg',e.message,true) }).then(function(){ b.disabled=false }) };
+  $('replace-btn').onclick=function(){ var p=$('rp-pass').value;
+    if(p!==$('rp-pass2').value){ say('replace-msg','New passphrases do not match.',true); return }
+    var b=this; b.disabled=true; say('replace-msg','Checking…');
+    post('replace',{currentPassphrase:$('rp-old').value,passphrase:p,seed:$('rp-seed').value}).then(function(r){ ['rp-old','rp-seed','rp-pass','rp-pass2'].forEach(function(id){ $(id).value='' });
+      say('replace-msg','Restored '+r.address+'. Old files kept in '+r.backup+'.'); refresh(true) }).catch(function(e){ say('replace-msg',e.message,true) }).then(function(){ b.disabled=false }) };
   $('setup-btn').onclick=function(){ var p=$('setup-pass').value;
     if(p!==$('setup-pass2').value){ say('setup-msg','Passphrases do not match.',true); return }
     this.disabled=true; say('setup-msg','Creating…');

@@ -14,12 +14,16 @@ import { SwapEngine, swapView, type SwapCore } from './swaps'
 import { liveSwapCore } from './swaps-live'
 import { chainAdapters } from './adapters'
 import { readHoldings, type Fetchers, type Holdings } from './reads'
-import { AgentWalletVault } from './vault'
+import { AgentWalletVault, checkPassphrase, checkSeed } from './vault'
 
 export interface OwnerControls {
   view(): Record<string, unknown>
   holdings(): Promise<Holdings>
   setup(body: unknown): Promise<{ address: string }>
+  /** Restore from the seed phrase into an empty folder. */
+  restore(body: unknown): Promise<{ address: string }>
+  /** For a wallet that cannot open: check the current passphrase, move its files to a backup folder, restore from the seed phrase. */
+  replace(body: unknown): Promise<{ address: string; backup: string }>
   payouts(body: unknown): Promise<Record<string, unknown>>
   stop(): void
   resume(body: unknown): Promise<void>
@@ -119,6 +123,23 @@ export class AgentWalletRuntime {
         const address = await this.vault.create(passphrase, initialState())
         this.engine.load(); this.error = null
         return changed({ address })
+      },
+      restore: async raw => {
+        const { passphrase, seed } = body(raw, ['passphrase', 'seed'])
+        if (this.vault.exists()) throw new Error('An agent wallet already exists.')
+        const address = await this.vault.restore(passphrase, seed, initialState())
+        this.engine.load(); this.error = null; this.cache = null
+        return changed({ address })
+      },
+      replace: async raw => {
+        const { currentPassphrase, passphrase, seed } = body(raw, ['currentPassphrase', 'passphrase', 'seed'])
+        if (!this.vault.exists() || !this.error) throw new Error('Replacing is only for a wallet that cannot be opened. This wallet is working.')
+        // Check the new seed and passphrase BEFORE moving anything, so a typo never empties the folder.
+        checkSeed(seed); checkPassphrase(passphrase)
+        const backup = await this.vault.archiveForReplace(currentPassphrase)
+        const address = await this.vault.restore(passphrase, seed, initialState())
+        this.engine.reset(); this.engine.load(); this.error = null; this.opening = null; this.cache = null
+        return changed({ address, backup })
       },
       payouts: async raw => {
         const input = body(raw, ['passphrase', 'payouts'])

@@ -43,8 +43,10 @@ export async function run(argv: string[]): Promise<void> {
   // Swap settlement evidence (hashes and states, never transactions) lives in this folder too.
   installSwapSessionStore(options.dataDir)
   const runtime = new AgentWalletRuntime(new AgentWalletVault(options.dataDir, createDpapiSealer()))
-  void runtime.open() // a failure leaves signing disabled with a reason in agent_wallet_status
   const service = new AgentWalletService(runtime.access())
+  // A failure leaves signing disabled with a reason in agent_wallet_status. Either way, tell
+  // open pages: Nebula shows the tab before the wallet has finished opening.
+  void runtime.open().then(() => service.changed())
   let page: PageServer | null = null
   if (options.page) {
     page = await startPageServer(service, { owner: runtime.owner(() => service.changed()) })

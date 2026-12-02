@@ -237,6 +237,21 @@ Signing paths, strongest first:
    real-funds test before the owner relies on it. No external security
    review.
 
+   **Restore and the "still opening" page (2026-12-01):** the page used to load
+   its state once, while the wallet was still opening (about a second after
+   start), and stayed on "still opening" until a tool ran; the wallet itself
+   was fine. The service now announces when opening finishes and the page
+   re-checks every 1.5 s while opening. New owner controls: **Restore from a
+   seed phrase** (12-24 words, valid checksum, same derivation and DPAPI
+   sealing as a new wallet; only into an empty folder) and, for a wallet that
+   cannot be opened (for example DPAPI on a new Windows account), **Replace**:
+   the current passphrase is checked against `owner.json` (no unsealing), the
+   new seed and passphrase are validated first, then the old files move to
+   `replaced-<time>/` inside the data folder (never deleted) and the wallet is
+   restored from the seed. A working wallet cannot be replaced. There is no
+   passphrase "login": Windows unseals the wallet for this user; the
+   passphrase guards owner actions, and the seed phrase is the recovery.
+
    **Custom EVM networks (owner decision 2026-12-01, add-on 0.6.0):** any EVM
    chain can be added, user initiated only. Gemma can call
    `agent_wallet_request_network` {name, chainId, rpcUrl, nativeSymbol,

@@ -64,9 +64,38 @@ export class AgentWalletVault {
 
   /** First run. Refuses if any wallet file is already present: existing files are evidence and are never overwritten. */
   async create(passphrase: unknown, initialState: unknown): Promise<string> {
-    const pass = checkPassphrase(passphrase)
+    return this.install(checkPassphrase(passphrase), bip39.generateMnemonic(wordlist, 256), initialState)
+  }
+
+  /**
+   * Restore an agent wallet from its seed phrase (the owner's backup): the same
+   * derivation and protection as create, with the owner's words. Only into an
+   * empty folder (see archiveForReplace for a wallet that can no longer open).
+   */
+  async restore(passphrase: unknown, seed: unknown, initialState: unknown): Promise<string> {
+    return this.install(checkPassphrase(passphrase), checkSeed(seed), initialState)
+  }
+
+  /**
+   * Owner-only, for a wallet that cannot be opened (for example DPAPI refuses on a
+   * new Windows account): after the CURRENT owner passphrase is checked (owner.json
+   * needs no unsealing), move the wallet files into a dated backup folder inside the
+   * data folder. Nothing is deleted. The caller then restores from the seed phrase.
+   */
+  async archiveForReplace(passphrase: unknown): Promise<string> {
+    await this.verifyOwner(passphrase)
+    const folder = join(this.dir, `replaced-${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}`)
+    this.fs.mkdirSync(folder, { recursive: true })
+    for (const name of ['key.dpapi', 'owner.json', 'state.json', 'swap-sessions.json']) {
+      const from = join(this.dir, name)
+      if (this.fs.existsSync(from)) this.fs.renameSync(from, join(folder, name))
+    }
+    this.macKey = null; this.address_ = null; this.addresses_ = null
+    return folder
+  }
+
+  private async install(pass: string, mnemonic: string, initialState: unknown): Promise<string> {
     if ([this.keyPath, this.ownerPath, this.statePath].some(p => this.fs.existsSync(p))) throw new Error('Agent wallet files already exist in this folder. Preserve them; they were not changed.')
-    const mnemonic = bip39.generateMnemonic(wordlist, 256)
     const plain = Buffer.from(mnemonic, 'utf8')
     let sealed: Buffer
     try { sealed = await this.sealer.seal(plain) } finally { plain.fill(0) }
@@ -155,7 +184,17 @@ export class AgentWalletVault {
   }
 }
 
-function checkPassphrase(value: unknown): string {
+/** A BIP-39 phrase (12-24 English words, valid checksum), normalized the way the desktop wallet does. */
+export function checkSeed(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 400) throw new Error('Enter the 12 or 24 words of the seed phrase.')
+  const words = value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (![12, 15, 18, 21, 24].includes(words.length)) throw new Error('A seed phrase has 12, 15, 18, 21 or 24 words.')
+  const mnemonic = words.join(' ')
+  if (!bip39.validateMnemonic(mnemonic, wordlist)) throw new Error('That seed phrase is not valid (a word is misspelled or out of order).')
+  return mnemonic
+}
+
+export function checkPassphrase(value: unknown): string {
   if (typeof value !== 'string' || value.length < MIN_PASSPHRASE || value.length > 1024) throw new Error(`Choose an owner passphrase of at least ${MIN_PASSPHRASE} characters.`)
   return value
 }

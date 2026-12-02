@@ -21,7 +21,7 @@ import { parseTheme, renderPage } from './page'
 export interface PageServer { url: string; port: number; close(): Promise<void> }
 const MAX_STREAMS = 4
 const MAX_BODY = 8192
-const OWNER_ACTIONS = ['setup', 'payouts', 'stop', 'resume', 'reveal', 'resolve', 'network'] as const
+const OWNER_ACTIONS = ['setup', 'payouts', 'stop', 'resume', 'reveal', 'resolve', 'network', 'restore', 'replace'] as const
 
 export async function startPageServer(service: AgentWalletService, options: { port?: number; token?: string; owner?: OwnerControls } = {}): Promise<PageServer> {
   const token = options.token ?? randomBytes(24).toString('hex')
@@ -71,6 +71,8 @@ export async function startPageServer(service: AgentWalletService, options: { po
           : action === 'resume' ? await owner.resume(body)
           : action === 'reveal' ? await owner.reveal(body)
           : action === 'network' ? await owner.network(body)
+          : action === 'restore' ? await owner.restore(body)
+          : action === 'replace' ? await owner.replace(body)
           : owner.stop()
         json(res, 200, { ok: true, result: result ?? null })
       }).catch((error: unknown) => {

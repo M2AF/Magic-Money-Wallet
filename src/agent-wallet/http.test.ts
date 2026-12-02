@@ -112,6 +112,8 @@ describe('agent wallet owner endpoints', () => {
       resume: async (b: unknown) => { calls.push(['resume', b]) },
       reveal: async (b: unknown) => { calls.push(['reveal', b]); return { seed: 'seed words' } },
       network: async (b: unknown) => { calls.push(['network', b]); return { declined: true } },
+      restore: async (b: unknown) => { calls.push(['restore', b]); return { address: '0x1' } },
+      replace: async (b: unknown) => { calls.push(['replace', b]); return { address: '0x1', backup: 'b' } },
     }
     return { owner, calls }
   }
