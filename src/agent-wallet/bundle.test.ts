@@ -27,12 +27,17 @@ describe('agent wallet bundle', () => {
     for (const absent of ['src/main/secure-store.ts', 'src/main/wallet-core.ts', 'src/main/crypto-vault.ts', 'src/main/midnight.ts', 'src/main/monero.ts', 'src/main/zcash.ts', 'src/main/monero-pure.ts'])
       expect(inputs).not.toContain(absent)
     expect(inputs.some(i => /node_modules\/(electron|monero-ts|@midnight-ntwrk)\//.test(i))).toBe(false)
-    expect(inputs.some(i => /^src\/(renderer|preload|extension|capacitor|ios)\//.test(i))).toBe(false)
+    // The only UI-target inputs allowed are Magic Money's images (logo, chain icons), inlined as data.
+    const uiInputs = inputs.filter(i => /^src\/(renderer|preload|extension|capacitor|ios)\//.test(i))
+    expect(uiInputs.length).toBeGreaterThan(0)
+    for (const i of uiInputs) expect(i).toMatch(/^src\/renderer\/assets\/(chains\/[a-z0-9-]+\.webp|logo-mark\.png)$/)
     expect(inputs.some(i => i.startsWith('..'))).toBe(false)
     expect(Object.keys(manifest.sources)).toEqual(inputs)
     expect(manifest.bundleSha256).toMatch(/^[a-f0-9]{64}$/)
   }, 60_000)
   it('the forbidden list catches vault, settings and Electron paths', () => {
+    for (const path of ['src/renderer/assets/evil.ts', 'src/renderer/assets/chains/x.js', 'src/renderer/lib/chain-icons.ts']) expect(FORBIDDEN.some((re: RegExp) => re.test(path))).toBe(true)
+    expect(FORBIDDEN.some((re: RegExp) => re.test('src/renderer/assets/chains/solana.webp'))).toBe(false)
     for (const path of ['src/main/secure-store.ts', 'src/main/crypto-vault.ts', 'src/main/wallet-core.ts', 'src/main/midnight.ts', 'src/main/midnight-send.ts', 'src/main/monero-pure.ts',
       'src/main/zcash.ts', 'node_modules/electron/index.js', 'node_modules/monero-ts/dist/index.js', 'src/renderer/App.tsx', 'src/extension/background.ts'])
       expect(FORBIDDEN.some((re: RegExp) => re.test(path))).toBe(true)

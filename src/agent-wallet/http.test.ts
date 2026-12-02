@@ -80,10 +80,13 @@ describe('agent wallet page server', () => {
     await expect(startPageServer(new AgentWalletService(), { token: 'short' })).rejects.toThrow('token')
     expect(parseTheme(new URLSearchParams('bg=%23101014&fg=red&accent=%23abc&muted=%2399aabb;x'))).toEqual({ bg: '#101014' })
     server = await startPageServer(new AgentWalletService(), { token })
+    // Nebula's colours only pick light or dark; the Magic Money palette is the page's own.
     const page = await get(server.port, `/${token}/?bg=%23101014&fg=%3C/style%3E`)
-    expect(page.body).toContain('--bg:#101014;')
-    expect(page.body).not.toContain('--fg:</style>')
+    expect(page.body).toContain('<html lang="en" data-tone="dark">')
+    expect(page.body).not.toContain('</style>;')
     expect(page.body.match(/<\/style>/g)).toHaveLength(1)
+    expect((await get(server.port, `/${token}/?bg=%23f4f6fa`)).body).toContain('data-tone="light"')
+    expect((await get(server.port, `/${token}/`)).body).toContain('<html lang="en">')
   })
 })
 

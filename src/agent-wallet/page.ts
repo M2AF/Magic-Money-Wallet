@@ -10,7 +10,13 @@
  *    Stop/Resume, seed backup, clearing an uncertain send or swap. Everything except
  *    Stop needs the owner passphrase, checked by the service.
  * All dynamic text is set with textContent.
+ *
+ * Look: Magic Money's own (the desktop wallet's default "Moonlight" palette,
+ * glass cards, Space Grotesk headings where installed, its logo and chain
+ * icons). Nebula's colour parameters only choose light or dark.
  */
+import { CHAIN_ICONS, LOGO_MARK } from './page-assets'
+
 export interface PageTheme { bg?: string; fg?: string; accent?: string; muted?: string }
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -24,54 +30,90 @@ export function parseTheme(params: URLSearchParams): PageTheme {
   return theme
 }
 
+/** Light or dark from Nebula's background colour; null = follow the system setting. */
+export function toneOf(theme: PageTheme): 'light' | 'dark' | null {
+  if (!theme.bg) return null
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(theme.bg!.slice(i, i + 2), 16) / 255)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? 'light' : 'dark'
+}
+// JSON inside an inline script: no "<" may survive (no </script> breakout).
+const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
+
 export function renderPage(nonce: string, theme: PageTheme, ownerControls = true): string {
-  const overrides = Object.entries(theme).map(([k, v]) => `--${k}:${v};`).join('')
+  const tone = toneOf(theme)
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"${tone ? ` data-tone="${tone}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Wallet</title>
 <style nonce="${nonce}">
-:root{--bg:#f7f7f9;--fg:#17171c;--muted:#5f6170;--accent:#5b5bd6;--danger:#c4314b;--ok:#2f8f5b;--card:rgba(127,127,140,.08);--line:rgba(127,127,140,.28)}
-@media (prefers-color-scheme:dark){:root{--bg:#121217;--fg:#ececf1;--muted:#a0a2b0;--accent:#8b8bf5;--danger:#f07186;--ok:#5fcf91}}
-:root{${overrides}}
+:root{--bg:#060b18;--bg2:#0a0f1e;--card:rgba(17,28,53,.75);--card-solid:#111c35;--fg:#e8f4ff;--muted:#7ba3cc;--faint:#3d5a7e;
+  --accent:#00aaff;--accent-rgb:0,170,255;--accent-text:#7dd3fc;--danger:#ef4444;--ok:#22c55e;--warn:#f59e0b;
+  --line:rgba(var(--accent-rgb),.14);--line-strong:rgba(var(--accent-rgb),.45);--input:rgba(0,0,0,.3);
+  --glow:radial-gradient(1200px 600px at 15% -10%,rgba(var(--accent-rgb),.14),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(5,217,255,.08),transparent 60%);
+  --display:'Space Grotesk','Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;--body:Inter,'Segoe UI',system-ui,-apple-system,sans-serif;--mono:'JetBrains Mono',ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:light){:root:not([data-tone=dark]){--bg:#eef4fb;--bg2:#e3edf8;--card:rgba(255,255,255,.88);--card-solid:#fff;--fg:#0b1a33;--muted:#3f5d80;--faint:#7d93ad;
+  --accent:#0088cc;--accent-rgb:0,136,204;--accent-text:#006fa8;--danger:#c62828;--ok:#15803d;--line:rgba(var(--accent-rgb),.18);--input:#fff}}
+:root[data-tone=light]{--bg:#eef4fb;--bg2:#e3edf8;--card:rgba(255,255,255,.88);--card-solid:#fff;--fg:#0b1a33;--muted:#3f5d80;--faint:#7d93ad;
+  --accent:#0088cc;--accent-rgb:0,136,204;--accent-text:#006fa8;--danger:#c62828;--ok:#15803d;--line:rgba(var(--accent-rgb),.18);--input:#fff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
-header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-h1{font-size:18px;margin:0}h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;transition:box-shadow .2s,border-color .2s}
+body{margin:0;background:var(--glow),var(--bg);background-attachment:fixed;color:var(--fg);font:14px/1.5 var(--body)}
+main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 20px;
+  background:linear-gradient(135deg,rgba(var(--accent-rgb),.16),rgba(var(--accent-rgb),.03));border:1px solid var(--line);border-radius:16px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}.brand img{width:44px;height:44px;border-radius:12px;filter:drop-shadow(0 0 12px rgba(var(--accent-rgb),.45))}
+h1{font:600 20px/1.2 var(--display);margin:0;letter-spacing:.01em}.sub{color:var(--muted);font-size:12px;margin:2px 0 0}
+.total{text-align:right}.total-label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.total-value{font:600 28px/1.1 var(--display);font-variant-numeric:tabular-nums}
+h2{font:600 12px/1.2 var(--display);margin:0 0 10px;text-transform:uppercase;letter-spacing:.09em;color:var(--accent-text)}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0;backdrop-filter:blur(20px);transition:box-shadow .2s,border-color .2s}
 section.wide{grid-column:1/-1}
-.pill{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12px}
-.pill.stopped{color:var(--danger);border-color:var(--danger)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--line-strong);color:var(--accent-text);font-size:12px;font-weight:500}
+.pill::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pill.stopped{color:var(--danger);border-color:var(--danger)}.pill.stopped::before{background:var(--danger);box-shadow:0 0 8px var(--danger)}
 .muted{color:var(--muted)}.err{color:var(--danger)}.ok{color:var(--ok)}
-a{color:var(--accent)}
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
-button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+a{color:var(--accent-text)}
+.mono{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+button{font:500 13px var(--body);padding:7px 14px;border-radius:10px;border:1px solid var(--line-strong);background:transparent;color:var(--fg);cursor:pointer;transition:background .18s,border-color .18s}
+button:hover:not(:disabled){background:rgba(var(--accent-rgb),.12)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#00131f}
 button.danger{border-color:var(--danger);color:var(--danger)}
 button:disabled{cursor:not-allowed;opacity:.55}
-input,select{font:inherit;width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg)}
-select{background:var(--bg)}
-label{display:block;margin:6px 0;color:var(--muted);font-size:12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.display{background:rgba(var(--accent-rgb),.08)}
+input,select{font:inherit;width:100%;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--fg)}
+input:focus,select:focus{outline:none;border-color:var(--line-strong)}
+select{background:var(--card-solid)}
+label{display:block;margin:8px 0;color:var(--muted);font-size:12px}
+summary{cursor:pointer;color:var(--accent-text)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere}
-ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ol{margin:0;padding:0;list-style:none;max-height:300px;overflow:auto}
+ol li{margin:0;padding:8px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}ol li:first-child{border-top:0}
 .tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.tbl td,.tbl th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
-.tbl th{color:var(--muted);font-weight:500;font-size:12px;border-top:0}.tbl .num{text-align:right;white-space:nowrap}
-.scroll{overflow:auto;max-height:440px}
+.tbl td,.tbl th{padding:8px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+.tbl th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-top:0}.tbl .num{text-align:right;white-space:nowrap}
+.tbl tbody tr:hover{background:rgba(var(--accent-rgb),.05)}
+.chain{display:flex;align-items:center;gap:10px;font-weight:500}
+.icon{width:26px;height:26px;border-radius:50%;flex:none;background:var(--card-solid);object-fit:cover}
+.badge{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;flex:none;background:rgba(var(--accent-rgb),.18);color:var(--accent-text);font:600 11px var(--display)}
+.usd{color:var(--muted);font-size:12px}
+.scroll{overflow:auto;max-height:480px}
 .payrow{display:grid;grid-template-columns:140px 1fr 2fr;gap:6px;margin:4px 0}
-.seed{padding:8px;border:1px dashed var(--danger);border-radius:6px;margin-top:8px}
-.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.seed{padding:10px;border:1px dashed var(--danger);border-radius:10px;margin-top:8px}
+.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),.6),0 0 24px rgba(var(--accent-rgb),.25)}
 [hidden]{display:none!important}
 #cursor{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:10;opacity:0;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .2s}
 #cursor svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
-#cursor span{position:absolute;left:20px;top:16px;white-space:nowrap;background:var(--accent);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px}
-@media (max-width:560px){main{padding:12px 16px}.payrow{grid-template-columns:1fr}.tbl .addr{max-width:120px}.tbl .path{display:none}}
+#cursor span{position:absolute;left:20px;top:16px;white-space:nowrap;background:var(--accent);color:#00131f;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:600}
+.addr-inline{display:none;color:var(--muted);font-weight:400;margin-top:2px}
+.chain-cell{min-width:0}
+@media (max-width:560px){main{padding:12px 16px}header{padding:14px}.total{text-align:left}.payrow{grid-template-columns:1fr}.tbl .addr,.tbl th.addr{display:none}.tbl .path{display:none}.addr-inline{display:block}}
 </style></head>
 <body>
 <div id="cursor" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="var(--accent)" stroke="#fff" stroke-width="1.5"/></svg><span id="cursor-label"></span></div>
 <main>
-  <header><h1>Agent Wallet</h1><span class="pill" id="mode">Mainnet</span></header>
+  <header>
+    <div class="brand"><img src="${LOGO_MARK}" alt="" width="44" height="44"><div><h1>Agent Wallet</h1><p class="sub">Magic Money · Gemma's own wallet · <span class="pill" id="mode">Mainnet</span></p></div></div>
+    <div class="total"><div class="total-label">Total value</div><div class="total-value" id="total">—</div><div class="usd" id="total-note"></div></div>
+  </header>
 
   <section data-target="status" aria-labelledby="h-status"><h2 id="h-status">Status</h2>
     <p id="status-text" class="muted">Loading…</p>
@@ -96,7 +138,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
 
   <section class="wide" data-target="balances" aria-labelledby="h-bal"><h2 id="h-bal">Chains</h2>
     <p id="bal-msg" class="muted">No agent wallet yet.</p>
-    <div class="scroll" data-target="addresses"><table class="tbl" id="chains" hidden><thead><tr><th>Chain</th><th>Address</th><th class="num">Balance</th><th class="path">Sends</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll" data-target="addresses"><table class="tbl" id="chains" hidden><thead><tr><th>Chain</th><th class="addr">Address</th><th class="num">Balance</th><th class="path">Path</th></tr></thead><tbody></tbody></table></div>
     <p class="muted" id="fund-hint" hidden>To fund it, send from your own wallet to the address for that chain, with your normal approval there.</p>
   </section>
 
@@ -108,8 +150,8 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
 
   <section data-target="swap-panel" aria-labelledby="h-swap"><h2 id="h-swap">Trade</h2>
     <p class="muted">The agent swaps and sends through its own tools. These buttons only show where it is acting; they cannot be clicked.</p>
-    <div class="row"><button type="button" disabled data-target="swap-button" title="Display only: the agent swaps through its tool">Swap</button>
-    <button type="button" disabled data-target="send-button" title="Display only: the agent sends through its tool">Send</button></div>
+    <div class="row"><button type="button" class="display" disabled data-target="swap-button" title="Display only: the agent swaps through its tool">Swap</button>
+    <button type="button" class="display" disabled data-target="send-button" title="Display only: the agent sends through its tool">Send</button></div>
   </section>
 
   <section data-target="settings" aria-labelledby="h-set"><h2 id="h-set">Payout shortcuts</h2>
@@ -150,6 +192,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
 <script nonce="${nonce}">
 (function(){
   var OWNER=${ownerControls ? 'true' : 'false'};
+  var ICONS=${scriptJson(CHAIN_ICONS)};
   function $(id){return document.getElementById(id)}
   var cursor=$('cursor'),label=$('cursor-label'),list=$('activity'),empty=$('activity-empty');
   var names={agent_wallet_status:'status',agent_wallet_addresses:'addresses',agent_wallet_balances:'balances',agent_wallet_history:'history',agent_wallet_quote:'quote',agent_wallet_settings:'settings',agent_wallet_send:'send',agent_wallet_swap:'swap',agent_wallet_action:'status check'};
@@ -172,6 +215,7 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
   }
   function units(raw,dec){ var s=String(raw); if(!/^[0-9]+$/.test(s)||!(dec>=0)) return '?'; while(s.length<dec+1) s='0'+s;
     var w=s.slice(0,s.length-dec).replace(/^0+(?=[0-9])/,''), f=dec?s.slice(s.length-dec).replace(/0+$/,''):''; return w+(f?'.'+f:'') }
+  function money(v){ try{ return v.toLocaleString(undefined,{style:'currency',currency:'USD'}) }catch(_){ return '$'+v.toFixed(2) } }
   function say(id,text,bad){ var el=$(id); el.textContent=text||''; el.className=bad?'err':'ok'; }
   function post(action,body){
     return fetch('owner/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
@@ -184,8 +228,15 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
   function renderChains(o){
     var t=$('chains'), body=t.querySelector('tbody'); body.textContent='';
     if(!o.addresses){ t.hidden=true; return } t.hidden=false;
-    chains.forEach(function(c){ var tr=document.createElement('tr'); cell(tr,c.name); cell(tr,o.addresses[c.id]||'','mono addr');
-      var b=balances[c.id]; cell(tr,b?(b.amount!==null?b.amount+' '+c.symbol:'unavailable'):'…','num');
+    chains.forEach(function(c){ var tr=document.createElement('tr'), td=document.createElement('td'), box=document.createElement('span'); box.className='chain';
+      var src=ICONS[c.id]; if(typeof src==='string'&&src.indexOf('data:image/')===0){ var im=document.createElement('img'); im.className='icon'; im.alt=''; im.src=src; box.appendChild(im) }
+      else { var bd=document.createElement('span'); bd.className='badge'; bd.textContent=String(c.symbol||'?').slice(0,3); box.appendChild(bd) }
+      var nm=document.createElement('div'); nm.className='chain-cell'; var nt=document.createElement('div'); nt.textContent=c.name; nm.appendChild(nt);
+      var ai=document.createElement('div'); ai.className='addr-inline mono'; ai.textContent=o.addresses[c.id]||''; nm.appendChild(ai);
+      box.appendChild(nm); td.appendChild(box); tr.appendChild(td);
+      cell(tr,o.addresses[c.id]||'','mono addr');
+      var b=balances[c.id], bal=cell(tr,b?(b.amount!==null?b.amount+' '+c.symbol:'unavailable'):'…','num');
+      if(b&&typeof b.usd==='number'&&b.usd>0){ var u=document.createElement('div'); u.className='usd'; u.textContent=money(b.usd); bal.appendChild(u) }
       cell(tr,c.path==='strict'?'verified path':c.path==='one-step'?'core path':'read only','muted path'); body.appendChild(tr) });
   }
   var KINDS=[['ethereum','EVM chains'],['solana','Solana'],['cardano','Cardano'],['bitcoin','Bitcoin'],['tron','Tron'],['dogecoin','Dogecoin']];
@@ -234,7 +285,9 @@ ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}li{margin:3
   }
   function renderHoldings(h){
     if(!h.ok){ $('bal-msg').textContent=h.error||'Balances unavailable right now.'; return }
-    balances={}; (h.balances||[]).forEach(function(b){ balances[b.chain]=b });
+    balances={}; var sum=0, missing=0; (h.balances||[]).forEach(function(b){ balances[b.chain]=b; if(typeof b.usd==='number') sum+=b.usd; else if(b.error) missing++ });
+    (h.tokens||[]).forEach(function(k){ if(!k.suspectedSpam&&typeof k.usd==='number') sum+=k.usd });
+    $('total').textContent=money(sum); $('total-note').textContent=missing?missing+' chain'+(missing>1?'s':'')+' unavailable: not counted':'Excludes likely spam';
     $('bal-msg').textContent='Updated '+new Date(h.fetchedAt).toLocaleTimeString()+'. An unavailable balance is not a zero balance.';
     var t=$('tokens'), body=t.querySelector('tbody'); body.textContent='';
     (h.tokens||[]).forEach(function(k){ var tr=document.createElement('tr'); cell(tr,k.chain); cell(tr,k.symbol+(k.suspectedSpam?' (likely spam)':''),k.suspectedSpam?'err':'');

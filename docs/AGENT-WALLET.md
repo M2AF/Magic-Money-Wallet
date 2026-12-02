@@ -237,6 +237,15 @@ Signing paths, strongest first:
    real-funds test before the owner relies on it. No external security
    review.
 
+   **Page look (2026-12-01, after Phase 2):** the page now uses Magic Money's
+   own look (the desktop wallet's default Moonlight palette and a light
+   variant, glass cards, its logo and chain icons) and shows a total value
+   (balances plus tokens not flagged as spam; unavailable chains are not
+   counted and are named). The logo and chain icons are inlined into the
+   bundle as data: URLs; the isolation gate admits only `.png`/`.webp` files
+   under `src/renderer/assets`, never renderer code. Nebula's colour
+   parameters now only choose light or dark. Still display only.
+
    **Dogecoin send receipts (2026-12-01, after Phase 2):** Dogecoin sends now
    have a read-only receipt check (`dogecoinReceipt` in
    `src/agent-wallet/adapters/native.ts`), so `agent_wallet_action` can move a

@@ -31,7 +31,9 @@ export const MANIFEST = 'agent-wallet.manifest.json'
 /** Inputs that would break isolation from the owner's Magic Money install. */
 export const FORBIDDEN = [
   /(^|\/)node_modules\/electron\//,
-  /^src\/(renderer|preload|extension|capacitor|ios)\//,
+  // UI code from any other target. Images under src/renderer/assets are data, not code: the page
+  // inlines the Magic Money logo and chain icons (src/agent-wallet/page-assets.ts).
+  /^src\/(renderer|preload|extension|capacitor|ios)\/(?!assets\/(chains\/[a-z0-9-]+\.webp|[a-z0-9-]+\.png)$)/,
   /(^|\/)node_modules\/(monero-ts|@midnight-ntwrk)\//,
   /^src\/main\/(secure-store|crypto-vault|wallet-core|chrome-store|capacitor-store|midnight[^/]*|monero[^/]*|zcash[^/]*)\.ts$/,
 ]
@@ -96,6 +98,8 @@ export async function generateAgentWallet() {
     charset: 'utf8',
     external: ['electron'],
     plugins: [agentSeamPlugin],
+    // Page artwork (page-assets.ts) becomes data: URLs inside the bundle.
+    loader: { '.png': 'dataurl', '.webp': 'dataurl' },
     // Some dependencies (@solana/web3.js and friends) are CJS and require() Node
     // built-ins; an ESM bundle has no require() unless one is created.
     // Deprecation notices from dependencies (punycode) must not reach stderr, where
