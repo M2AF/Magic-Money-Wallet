@@ -273,3 +273,13 @@
 ### 2026-12-01T21:31-04:00 · claude · handoff · ee26d3d (claude/agent-wallet-nebula) dirty 3
 - scoped lease: addon-package
 - Single-file .nbaddon from signing (3770c70) + docs. Nebula side 55c72f4 (Add-ons drop folder). Local tests pass both repos. Not pushed.
+
+### 2026-12-01T21:39-04:00 · claude · claim · 0c12b47 (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-dapps: Rev4 phase 3: agent wallet dApp signing + host transport
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-02T03:39-04:00
+
+### 2026-12-02T00:00-04:00 · claude · handoff · 9a2a21a (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-dapps
+- Rev4 phase3 dApps: MM commits 79dbf76 071a048 cda431d 9a2a21a (add-on 0.7.0). Local: typecheck exit0; npm test 3306 pass/5 skip; build+check ok. Nebula worktree C:/tmp/nebula-dapp branch claude/wallet-dapp-host (95da31f merge of codex/wallet-dapp-bridge, 69fad02 host client): npm test 339 pass/1 skip; e2e vs built bundle pass; Electron real-addon smoke pass, shots .local-artifacts/agent-dapps/. Live OpenSea gets EIP-6963 announce but its More Wallet Options list is fixed (not listed). GitHub CI pending (unpushed). Bundle changed: owner must re-sign 0.7.0.
+- next: Owner: OK to update Nebula main (its uncommitted HANDOFF_LOG.md rotation blocks fast-forward); rebuild Nebula package while closed; sign 0.7.0.
