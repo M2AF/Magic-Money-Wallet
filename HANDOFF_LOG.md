@@ -235,3 +235,12 @@
 ### 2026-12-01T20:03-04:00 · claude · handoff · 35150d9 (claude/agent-wallet-nebula) dirty 3
 - scoped lease: rev4-page-style
 - Page restyled to Magic Money look; committed. Local: typecheck exit0; npm test 3268 pass; build+check ok; screenshots .local-artifacts/agent-swaps/shots/mm-*. Bundle changed: owner must re-sign before installing. GitHub CI pending (unpushed).
+
+### 2026-12-01T20:35-04:00 · claude · claim · 1927f6d (claude/agent-wallet-nebula) dirty 2
+- scoped lease rev4-retire-chains: Remove Blast and Abstract from agent wallet
+- resources: checkout/c:/tmp/mmw-agent, src/agent-wallet
+- until: 2026-12-01T22:35-04:00
+
+### 2026-12-01T20:38-04:00 · claude · handoff · a7b76f8 (claude/agent-wallet-nebula) dirty 3
+- scoped lease: rev4-retire-chains
+- Blast/Abstract retired from agent wallet; committed. Local: typecheck exit0; npm test 3270 pass; build+check ok. Bundle changed: owner must re-sign. GitHub CI pending (unpushed). Desktop wallet chain list NOT changed.
