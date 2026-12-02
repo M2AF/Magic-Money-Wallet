@@ -9,10 +9,12 @@
  * keygen writes an Ed25519 private key (PEM, created exclusively, mode 0600) and prints the PUBLIC key
  * (base64 of the raw 32 bytes) that Nebula pins. The private key must stay on the owner's PC, outside every
  * repository. sign checks the bundle is current (build:agent-wallet) and writes agent-wallet.release.json
- * beside it. Nebula rebuilds the exact payload below and verifies it before installing anything.
+ * beside it, plus ONE FILE for users: agent-wallet-<version>.nbaddon (the signed release record and the
+ * bundle together). Drop it into Nebula's Add-ons folder; Nebula verifies it against the pinned key
+ * and installs it. Nebula rebuilds the exact payload below and verifies it before installing anything.
  */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign as edSign, verify as edVerify } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, statSync, readdirSync, unlinkSync } from 'node:fs'
 import { dirname, join, resolve, relative, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -50,6 +52,24 @@ export function verifyRelease(release, bundle, publicKeyBase64) {
   if (!ok) throw new Error('Release signature is invalid.')
   if (bundle.length !== release.bundleBytes || sha256(bundle) !== release.bundleSha256) throw new Error('Bundle does not match the signed release.')
   return true
+}
+
+/**
+ * The single-file add-on package. Not separately signed: the release record inside is, and its
+ * signature covers the bundle's SHA-256 and size, so verifying the package is verifyRelease on its parts.
+ */
+export const PACKAGE_FORMAT = 1
+export const PACKAGE_MAX_BYTES = 32 * 1024 * 1024
+export const packageName = version => `agent-wallet-${version}.nbaddon`
+export function packAddon(release, bundle) {
+  return `${JSON.stringify({ nebulaAddon: PACKAGE_FORMAT, name: 'agent-wallet', release, bundle: Buffer.from(bundle).toString('base64') })}\n`
+}
+export function unpackAddon(text) {
+  if (typeof text !== 'string' || text.length > PACKAGE_MAX_BYTES * 1.4) throw new Error('Not an add-on package (too large).')
+  let pkg
+  try { pkg = JSON.parse(text) } catch { throw new Error('Not an add-on package.') }
+  if (!pkg || pkg.nebulaAddon !== PACKAGE_FORMAT || pkg.name !== 'agent-wallet' || !pkg.release || typeof pkg.bundle !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(pkg.bundle)) throw new Error('Not an Agent Wallet add-on package.')
+  return { release: pkg.release, bundle: Buffer.from(pkg.bundle, 'base64') }
 }
 
 /** Refuse to write a private key into any git checkout. */
@@ -96,14 +116,25 @@ async function main() {
     if (!existsSync(bundlePath) || readFileSync(bundlePath, 'utf8') !== fresh) throw new Error('Bundle is missing or stale. Run npm run build:agent-wallet first.')
     const release = signRelease(readFileSync(bundlePath), addonVersion(), createPrivateKey(readFileSync(keyPath)))
     writeFileSync(join(dist, RELEASE_FILE), `${JSON.stringify(release, null, 2)}\n`)
+    // The one file users drop into Nebula's Add-ons folder. Older packages here are replaced.
+    for (const f of readdirSync(dist)) if (/^agent-wallet-[0-9.]+\.nbaddon$/.test(f)) unlinkSync(join(dist, f))
+    const pkg = join(dist, packageName(release.version))
+    writeFileSync(pkg, packAddon(release, readFileSync(bundlePath)))
     console.log(`Signed agent wallet ${release.version} (key ${release.keyId}). Release folder: ${dist}`)
+    console.log(`Add-on file for users: ${pkg}`)
     return
   }
   if (command === 'verify') {
     const pub = opt('--public-key')
     if (!pub) throw new Error('Use --public-key <base64>.')
-    verifyRelease(JSON.parse(readFileSync(join(dist, RELEASE_FILE), 'utf8')), readFileSync(join(dist, 'agent-wallet.mjs')), pub)
-    console.log('Release signature and bundle hash are valid.')
+    const release = JSON.parse(readFileSync(join(dist, RELEASE_FILE), 'utf8'))
+    verifyRelease(release, readFileSync(join(dist, 'agent-wallet.mjs')), pub)
+    const pkg = join(dist, packageName(release.version))
+    if (existsSync(pkg)) {
+      const unpacked = unpackAddon(readFileSync(pkg, 'utf8'))
+      verifyRelease(unpacked.release, unpacked.bundle, pub)
+      console.log(`Release signature, bundle hash and ${packageName(release.version)} are valid.`)
+    } else console.log('Release signature and bundle hash are valid (no add-on file yet: sign again to create it).')
     return
   }
   throw new Error('Usage: agent-wallet-release.mjs keygen --out DIR | sign --key PEM [--dist DIR] | verify --public-key B64 [--dist DIR]')

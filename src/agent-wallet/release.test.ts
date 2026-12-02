@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acquireLock, LOCK_HELD, LOCK_FILE } from './lock'
 // @ts-expect-error -- untyped ESM release script
-import { signRelease, verifyRelease, rawPublicKey, releasePayload, PAYLOAD_PREFIX } from '../../scripts/agent-wallet-release.mjs'
+import { signRelease, verifyRelease, rawPublicKey, releasePayload, PAYLOAD_PREFIX, packAddon, unpackAddon, packageName } from '../../scripts/agent-wallet-release.mjs'
 
 describe('agent wallet release signing', () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -27,6 +27,30 @@ describe('agent wallet release signing', () => {
     const payload = releasePayload(release) as string
     expect(payload.startsWith(PAYLOAD_PREFIX)).toBe(true)
     expect(payload).toBe(`${PAYLOAD_PREFIX}{"format":1,"name":"agent-wallet","version":"0.2.0","bundle":"agent-wallet.mjs","bundleSha256":"${release.bundleSha256}","bundleBytes":${bundle.length},"minNode":20,"keyId":"${release.keyId}"}`)
+  })
+})
+
+describe('agent wallet single-file add-on package', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const pub = rawPublicKey(publicKey) as string
+  const bundle = Buffer.from('// bundle\nconsole.log(2)\n')
+  it('packs the signed release and bundle into one file that verifies after unpacking', () => {
+    const release = signRelease(bundle, '0.6.0', privateKey)
+    expect(packageName('0.6.0')).toBe('agent-wallet-0.6.0.nbaddon')
+    const { release: r, bundle: b } = unpackAddon(packAddon(release, bundle))
+    expect(Buffer.compare(b, bundle)).toBe(0)
+    expect(verifyRelease(r, b, pub)).toBe(true)
+  })
+  it('a tampered, foreign-key or malformed package is refused', () => {
+    const release = signRelease(bundle, '0.6.0', privateKey)
+    const pkg = JSON.parse(packAddon(release, bundle))
+    const tampered = unpackAddon(JSON.stringify({ ...pkg, bundle: Buffer.from('// evil\n').toString('base64') }))
+    expect(() => verifyRelease(tampered.release, tampered.bundle, pub)).toThrow('does not match')
+    const other = rawPublicKey(generateKeyPairSync('ed25519').publicKey)
+    const ok = unpackAddon(JSON.stringify(pkg))
+    expect(() => verifyRelease(ok.release, ok.bundle, other)).toThrow('different key')
+    for (const bad of ['not json', '{}', JSON.stringify({ ...pkg, nebulaAddon: 2 }), JSON.stringify({ ...pkg, name: 'other' }), JSON.stringify({ ...pkg, bundle: '<script>' })])
+      expect(() => unpackAddon(bad)).toThrow(/add-on package/)
   })
 })
 
