@@ -421,3 +421,11 @@
 - scoped lease: rev4-dapps
 - Rev4 phase3 dApps: MM commits 79dbf76 071a048 cda431d 9a2a21a (add-on 0.7.0). Local: typecheck exit0; npm test 3306 pass/5 skip; build+check ok. Nebula worktree C:/tmp/nebula-dapp branch claude/wallet-dapp-host (95da31f merge of codex/wallet-dapp-bridge, 69fad02 host client): npm test 339 pass/1 skip; e2e vs built bundle pass; Electron real-addon smoke pass, shots .local-artifacts/agent-dapps/. Live OpenSea gets EIP-6963 announce but its More Wallet Options list is fixed (not listed). GitHub CI pending (unpushed). Bundle changed: owner must re-sign 0.7.0.
 - next: Owner: OK to update Nebula main (its uncommitted HANDOFF_LOG.md rotation blocks fast-forward); rebuild Nebula package while closed; sign 0.7.0.
+
+### 2026-12-02T13:45-04:00 · claude · verify · 15902e5 (main) dirty 1
+- verified: Local CI=1 verify:ci on 3a80103: all 5 TS targets OK, 218 files/3311 unit OK, builds OK; e2e 104 passed, 1 skipped, downloads-manager flaky then passed alone; browser-history 'collapses a repeat visit' FAILS — also fails on pre-merge e58e1f2 built fresh (pre-existing, not from the merge); audit 0 critical (9 high, 6 moderate). GitHub CI for 15902e5 run 46933354101 in progress at log time; iOS run cancelled. Log .local-artifacts/agent-wallet-merge/.
+- Merged claude/agent-wallet-nebula (86f3dc9) and codex/agent-wallet-qa (3a80103) into main; owner then committed artifacts as 15902e5 and pushed. No uncommitted Cardano code existed anywhere: Cardano swaps are 22c10e1/1118b17 (already on origin).
+- next: Watch CI run 46933354101 for 15902e5; investigate the pre-existing browser-history repeat-visit e2e failure separately; owner real-funds QA per docs/AGENT-WALLET-QA.md.
+
+### 2026-12-02T13:45-04:00 · claude · handoff · 15902e5 (main) dirty 2
+- Merge done; main pushed by owner as 15902e5.

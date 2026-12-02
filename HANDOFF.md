@@ -2,14 +2,14 @@
 <!-- handoff v1. LIVE STATE ONLY: rewrite in place, keep under ~60 lines.
      History goes in HANDOFF_LOG.md. Machine fields above the first ## are managed by handoff.py. -->
 
-owner: claude
-task: Merge agent wallet (claude/agent-wallet-nebula) and QA checklist into main; verify:ci; push only on owner OK
-lease_until: 2026-12-02T17:22-04:00
+owner: none
+task: -
+lease_until: -
 repo: .
 verify: cmd /c "npm run typecheck && npm test"
-verified: 1118b17 · CI=1 verify:ci exit0; all5TS/198files2934unit/fresh builds/108e2e+2flaky retry passes+2skips; audit0critical5high4moderate. Log .local-artifacts/release-prep/verify-ci.log; Android native local blocked missing JDK24. · 2026-10-30T21:17-03:00
-head: e58e1f2 (main) dirty 1
-updated: 2026-12-02T13:22-04:00 · claude
+verified: 15902e5 · Local CI=1 verify:ci on 3a80103: all 5 TS targets OK, 218 files/3311 unit OK, builds OK; e2e 104 passed, 1 skipped, downloads-manager flaky then passed alone; browser-history 'collapses a repeat visit' FAILS — also fails on pre-merge e58e1f2 built fresh (pre-existing, not from the merge); audit 0 critical (9 high, 6 moderate). GitHub CI for 15902e5 run 46933354101 in progress at log time; iOS run cancelled. Log .local-artifacts/agent-wallet-merge/. · 2026-12-02T13:45-04:00
+head: 15902e5 (main) dirty 2
+updated: 2026-12-02T13:45-04:00 · claude
 
 resources: -
 
@@ -23,7 +23,7 @@ resources: -
 - Local verified prepared tree now committed6e982a1; evidence .local-artifacts/release-prep/verify-ci.log and verify-ci.exitcode=0. YAML parsed;11required asset patterns/noIPA/noiOS dependency; synchronized versions; prepare-only fixture passed. Sappy screenshot reviewed. Android native local unverified.
 - Matching main CI RUNNING41149492331; Release NOT STARTED. Previous main1118b17 CI failed Sappy Cancel10s; current one-worker validation includes fresh desktop tests. No current failure reported yet. Watch exact SHA; never use old green CI as proof.
 ## Next
-- Claude claim; watch CI41149492331 for6e982a15fb9c99e11fc320a4a72937614a206e0b; on success tag existing versionv0.11.3, push tag, watch Release and verify11non-iOS asset patterns. Do not run version bump again.
+- Watch CI run 46933354101 for 15902e5; investigate the pre-existing browser-history repeat-visit e2e failure separately; owner real-funds QA per docs/AGENT-WALLET-QA.md.
 
 ## Traps
 - NEAR Intents: only pay a deposit address from a LIVE non-dry quote verified against pinned 1Click key ed25519:reYaWhvw...; appFees are NOT signed (bind by approved minAmountOut). Request deadline 30 min (refund) vs quote.deadline (address inactive, 'funds may be lost'); Cardano payment TTL 600 slots. SUCCESS needs measured destination credit (except native EVM).
