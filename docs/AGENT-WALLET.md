@@ -653,8 +653,15 @@ npm run release:agent-wallet -- --key "C:/PRIVATE/agent-wallet-signing.key.pem"
 node scripts/agent-wallet-release.mjs verify --public-key "<base64 public key>"
 ```
 
-`release:agent-wallet` builds and signs in one step. `dist-agent-wallet/` is then
-the release folder Nebula installs from. After the first install from that
+`release:agent-wallet` builds and signs in one step, and writes the one file
+users need: **`dist-agent-wallet/agent-wallet-<version>.nbaddon`** (the signed
+release record and the bundle together; attach it to the release). A user drops
+it into Nebula's **Add-ons** folder (`%APPDATA%\Gemma Harness\Add-ons`, opened by
+Settings, Add-ons, "Open Add-ons folder") or picks it with "Install add-on
+file...". Nebula installs it only if the signature verifies against the pinned
+key and it is newer than what is installed (or the same version with a new
+build); never an older one, never while Gemma is working; the wallet's data is
+kept. `dist-agent-wallet/` also remains a release folder Nebula can install from. After the first install from that
 folder, the **refresh button** beside the × in the Agent Wallet tab installs the
 next signed build from the same folder (its signature is verified against the
 pinned key; an unsigned or changed build is never installed, the service is
