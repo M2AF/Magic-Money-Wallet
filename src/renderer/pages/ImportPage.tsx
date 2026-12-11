@@ -76,16 +76,30 @@ export function ImportPage({ onNavigate, onComplete }: Props) {
     )
   }
 
+  const filledCount = words.slice(0, wordCount).filter(Boolean).length
+  const allFilled = filledCount === wordCount
+
   const handleKeyDown = (i: number, e: React.KeyboardEvent) => {
     if (e.key === ' ' || e.key === 'Tab') {
       e.preventDefault()
       inputRefs.current[i + 1]?.focus()
+    } else if (e.key === 'Enter') {
+      // Enter submits once every word is in; until then it jumps to the first
+      // empty slot so the user is never left on a dead key.
+      e.preventDefault()
+      if (allFilled) {
+        void handleImport()
+      } else {
+        const firstEmpty = words.slice(0, wordCount).findIndex(w => !w)
+        inputRefs.current[firstEmpty >= 0 ? firstEmpty : i + 1]?.focus()
+      }
     }
   }
 
   const handleImport = async () => {
+    if (loading) return
     const phrase = words.slice(0, wordCount).join(' ').trim()
-    if (words.slice(0, wordCount).some(w => !w)) {
+    if (!allFilled) {
       setError('Please fill in all words.')
       return
     }
@@ -154,24 +168,30 @@ export function ImportPage({ onNavigate, onComplete }: Props) {
         ))}
       </div>
 
-      {error && (
-        <div style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 'var(--radius-md)', fontSize: 12, color: 'var(--error)' }}>
-          {error}
-        </div>
-      )}
+      {/* Pinned to the bottom of the scroll area: with 24 words the grid alone
+          can fill a short window (the extension's windowed popup), and a button
+          below the fold reads as "there is no way forward". */}
+      <div className="import-actions">
+        {error && (
+          <div role="alert" style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 'var(--radius-md)', fontSize: 12, color: 'var(--error)' }}>
+            {error}
+          </div>
+        )}
 
-      <button
-        className="btn btn-primary"
-        onClick={handleImport}
-        disabled={loading}
-      >
-        {loading ? (
-          <>
-            <div style={{ width: 14, height: 14, border: '2px solid rgba(0,0,0,0.3)', borderTop: '2px solid #000', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-            Importing wallet…
-          </>
-        ) : 'Import Wallet'}
-      </button>
+        <button
+          className="btn btn-primary"
+          onClick={handleImport}
+          disabled={loading || !allFilled}
+          data-testid="import-submit"
+        >
+          {loading ? (
+            <>
+              <div style={{ width: 14, height: 14, border: '2px solid rgba(0,0,0,0.3)', borderTop: '2px solid #000', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+              Importing wallet…
+            </>
+          ) : allFilled ? 'Import Wallet' : `Enter all ${wordCount} words (${filledCount}/${wordCount})`}
+        </button>
+      </div>
 
       {/* Passkey recovery. Only shown where the platform can run WebAuthn — and
           note that even there the assertion may refuse to release the key

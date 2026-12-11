@@ -31,6 +31,10 @@ initCurrency()
 // snap to the exact size instead. The toolbar's anchored default_popup has no
 // window chrome at all, so this only runs for the windowed instance.
 if (new URLSearchParams(location.search).get('windowed') === '1') {
+  // resizeTo is best-effort (DPI scaling, OS limits or the user can leave the
+  // window smaller than 400×600), so the windowed instance also lets the shell
+  // follow the real viewport instead of clipping the bottom of every page.
+  document.documentElement.dataset.windowed = '1'
   requestAnimationFrame(() => {
     const overheadX = window.outerWidth - window.innerWidth
     const overheadY = window.outerHeight - window.innerHeight

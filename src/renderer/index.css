@@ -670,6 +670,20 @@ h1, h2, h3 { font-family: var(--font-display); }
   padding: 0;
 }
 .import-word-input::placeholder { color: var(--text-muted); }
+
+/* Import submit row — sticks to the bottom of the .page scroll area so the
+   button stays on screen when 24 words overflow a short window. */
+.import-actions {
+  position: sticky;
+  bottom: -24px;               /* cancel .page's padding so the bar is edge-to-edge */
+  margin: 0 -20px -24px;
+  padding: 10px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(to bottom, transparent 0, var(--bg-deep) 10px);
+  z-index: 1;
+}
 .import-word-wrapper:focus-within { border-color: var(--border-active); }
 
 /* ── Address chip ────────────────────────────────────────────────────────────── */

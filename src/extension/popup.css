@@ -19,3 +19,11 @@ html, body, #root, .app-shell {
   height: 600px;
   overflow: hidden;
 }
+
+/* Windowed approval popup (popup.tsx sets data-windowed): the OS window can
+   end up smaller than 400×600, and fixed sizes would clip the bottom of every
+   page with no way to scroll to it. Follow the actual viewport instead. */
+html[data-windowed], html[data-windowed] body, html[data-windowed] #root, html[data-windowed] .app-shell {
+  width: 100vw;
+  height: 100vh;
+}
