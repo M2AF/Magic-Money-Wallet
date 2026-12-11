@@ -21,6 +21,7 @@
     "src/shared/x402.ts",
     "src/shared/mallard-policy.ts",
     "src/shared/nft-media.ts",
+    "src/shared/dapp-page-channels.ts",
     "electron-vite.config.*",
     "src/main/**/*",
     "src/agent-wallet/**/*",

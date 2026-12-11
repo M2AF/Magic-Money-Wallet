@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, session, net, Tray, Menu, nativeImage } from 'electron'
+import { app, BrowserWindow, shell, session, net, Tray, Menu, nativeImage, ipcMain } from 'electron'
 import { join } from 'path'
 import { registerIpcHandlers } from './ipc-handlers'
 import { setSwapFetch } from './swap-proxy'
@@ -9,6 +9,13 @@ import { stopManagedTor } from './tor-manager'
 import { installWorkerReadCache } from './worker-read-cache'
 import { WORKER_HOSTS } from './worker-endpoint'
 import { registerAgentAccess } from './agent-access'
+import { installIpcSenderGuard } from './ipc-sender-guard'
+
+// Must run before ANY ipcMain handler or listener is registered: every one of
+// them is wrapped so that web content in the built-in browser (any session
+// other than the wallet's own default session) can reach only the dApp
+// provider channels. See ipc-sender-guard.ts.
+installIpcSenderGuard(ipcMain, (sender) => !!sender && sender.session === session.defaultSession)
 
 // Short read cache + de-duplication in front of the Worker (free plan: every request counts).
 installWorkerReadCache()

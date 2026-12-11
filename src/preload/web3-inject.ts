@@ -20,12 +20,26 @@
 
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import { WALLET_ICON as _ICON_IMPORT } from './wallet-icon'
+import { isDappPageInvokeChannel } from '../shared/dapp-page-channels'
 
 // ── IPC relay exposed to main world ──────────────────────────────────────────
 // Only needs to pass primitive/array args and return Promises — no function objects.
+//
+// ⚠ This object lives in the PAGE's main world, so the page's own scripts can
+// call it exactly as the injected providers do. It must only reach the
+// provider channels in DAPP_PAGE_INVOKE_CHANNELS (each origin-gated in main
+// and behind the approval window) — never a generic ipcRenderer.invoke, which
+// would hand any website the wallet's send/swap/password/delete handlers. The
+// main process enforces the same list (ipc-sender-guard.ts); this is the first
+// of the two locks.
 
 contextBridge.exposeInMainWorld('__mmBridge__', {
-  call: (channel: string, args: unknown[]) => ipcRenderer.invoke(channel, ...args)
+  call: (channel: unknown, args: unknown) => {
+    if (!isDappPageInvokeChannel(channel)) {
+      return Promise.reject(new Error('This wallet method is not available to web pages'))
+    }
+    return ipcRenderer.invoke(channel, ...(Array.isArray(args) ? args : []))
+  }
 })
 
 // ── Main → page event bridge ─────────────────────────────────────────────────
