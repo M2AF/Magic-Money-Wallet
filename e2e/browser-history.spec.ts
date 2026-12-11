@@ -122,13 +122,19 @@ test.describe('browsing history', () => {
     wallet: { browserListHistory: () => Promise<{ items: HistoryItemLite[] }> }
   }).wallet.browserListHistory().then(s => s.items))
 
-  /** Visit a fixture page and wait until main has recorded it under its title. */
+  /**
+   * Visit a fixture page and wait until main has recorded THIS visit under its
+   * title. A repeat visit must wait for the count to rise: the entry already
+   * carries the title from the first visit, so waiting on the title alone
+   * returned before the new navigation was recorded (visits read as 1).
+   */
   async function visit(path: string): Promise<void> {
+    const before = (await historyItems()).find(h => h.url.endsWith(path))?.visits ?? 0
     await navigate(`${baseUrl}${path}`)
-    await expect.poll(
-      async () => (await historyItems()).find(h => h.url.endsWith(path))?.title,
-      { timeout: 20_000 }
-    ).toBe(PAGES[path])
+    await expect.poll(async () => {
+      const entry = (await historyItems()).find(h => h.url.endsWith(path))
+      return entry && entry.visits > before ? entry.title : undefined
+    }, { timeout: 20_000 }).toBe(PAGES[path])
   }
 
   /** Rows carry per-item accessible names, which is the only unambiguous handle. */
