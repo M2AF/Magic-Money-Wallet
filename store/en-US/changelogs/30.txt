@@ -1,0 +1,3 @@
+Magic Money 0.11.4
+
+- Important security update for the built-in browser. Please update.
