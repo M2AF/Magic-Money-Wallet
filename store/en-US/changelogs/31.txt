@@ -1,0 +1,3 @@
+Magic Money 0.11.5
+
+- Importing a wallet: the Import button now stays on screen with 24 words, and Enter submits once every word is in.
