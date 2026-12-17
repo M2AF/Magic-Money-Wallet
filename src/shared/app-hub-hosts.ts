@@ -56,6 +56,7 @@ export const APP_HUB_HOSTS: readonly string[] = Object.freeze([
   "bean.exchange",
   "begin.is",
   "bending.ai",
+  "betterweb3.io",
   "bigcoin.tech",
   "bikeid.org",
   "bitte.ai",

@@ -1596,9 +1596,19 @@
     },
 
     // ========================================================
-    // Launchpad (7 apps)
+    // Launchpad (8 apps)
     // ========================================================
 
+    {
+      id:          "better",
+      name:        "Better",
+      website:     "https://betterweb3.io/",
+      category:    "Launchpad",
+      chains:      ["apechain", "base", "bitcoin", "cardano", "ethereum", "hype", "polygon", "solana"],
+      featured:    true,
+      favicon:     "https://www.google.com/s2/favicons?domain=betterweb3.io&sz=64",
+      description: "The distribution layer where AI & Web3 apps meet verified mainstream users. Sign in with Google, get wallets on 10 blockchains, and earn $BTR as you explore.",
+    },
     {
       id:          "build-anything",
       name:        "Build Anything",

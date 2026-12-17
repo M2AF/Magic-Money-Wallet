@@ -1,0 +1,3 @@
+Magic Money 0.11.6
+
+- App Hub: Better (betterweb3.io), a multichain launchpad, is now listed and featured.

@@ -28,7 +28,7 @@ export interface AppHubData {
 }
 
 const APP_HUB: AppHubData = {
-  "totalApps": 432,
+  "totalApps": 433,
   "totalChains": 19,
   "chains": [
     {
@@ -132,7 +132,7 @@ const APP_HUB: AppHubData = {
     {
       "name": "Launchpad",
       "short": "Launchpad",
-      "count": 7
+      "count": 8
     },
     {
       "name": "Meme",
@@ -202,7 +202,7 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "apechain",
-      "count": 12
+      "count": 13
     },
     {
       "id": "arbitrum",
@@ -214,11 +214,11 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "base",
-      "count": 77
+      "count": 78
     },
     {
       "id": "bitcoin",
-      "count": 9
+      "count": 10
     },
     {
       "id": "blast",
@@ -226,11 +226,11 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "cardano",
-      "count": 229
+      "count": 230
     },
     {
       "id": "ethereum",
-      "count": 114
+      "count": 115
     },
     {
       "id": "gnosis",
@@ -238,7 +238,7 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "hype",
-      "count": 9
+      "count": 10
     },
     {
       "id": "monad",
@@ -250,7 +250,7 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "polygon",
-      "count": 74
+      "count": 75
     },
     {
       "id": "ronin",
@@ -258,7 +258,7 @@ const APP_HUB: AppHubData = {
     },
     {
       "id": "solana",
-      "count": 76
+      "count": 77
     },
     {
       "id": "soneium",
@@ -2679,6 +2679,27 @@ const APP_HUB: AppHubData = {
       "description": "A massive Play-To-Earn Cardano blockchain-based game set in a vibrant metaverse where players can own land, build, and earn through gameplay.",
       "chainCount": 1,
       "coverage": 5
+    },
+    {
+      "id": "better",
+      "name": "Better",
+      "website": "https://betterweb3.io/",
+      "category": "Launchpad",
+      "chains": [
+        "apechain",
+        "base",
+        "bitcoin",
+        "cardano",
+        "ethereum",
+        "hype",
+        "polygon",
+        "solana"
+      ],
+      "featured": true,
+      "favicon": "https://www.google.com/s2/favicons?domain=betterweb3.io&sz=64",
+      "description": "The distribution layer where AI & Web3 apps meet verified mainstream users. Sign in with Google, get wallets on 10 blockchains, and earn $BTR as you explore.",
+      "chainCount": 8,
+      "coverage": 42
     },
     {
       "id": "build-anything",
