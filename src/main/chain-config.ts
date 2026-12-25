@@ -519,6 +519,8 @@ export const MONERO_NODES: string[] = [
 // normalized in zcash.ts).
 export const ZCASH_API_BASE = 'https://api.blockchair.com/zcash'
 export const ZCASH_EXPLORER_API = 'https://mainnet.zcashexplorer.app/api'
+// Keyless UTXO backup, asked only when Blockchair fails.
+export const ZECBLOCK_API = 'https://api.zecblock.com/v1'
 
 // ═══ Testnet Mode ═════════════════════════════════════════════════════════════
 // Testnet counterparts reuse the SAME `id` as their mainnet chain (renderer keys,
