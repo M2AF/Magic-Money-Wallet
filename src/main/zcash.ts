@@ -33,7 +33,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { ripemd160 } from '@noble/hashes/ripemd160'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { base58 } from '@scure/base'
-import { ZCASH_API_BASE } from './chain-config'
+import { ZCASH_API_BASE, ZECBLOCK_API } from './chain-config'
 import { getZcashKey } from './wallet-core'
 import type { SendResult, FeeEstimate } from './tx-sender'
 
@@ -169,7 +169,33 @@ async function lightwalletdTaddressBalance(address: string): Promise<number | nu
   }
 }
 
-async function fetchZecUtxos(address: string): Promise<ZecUtxo[]> {
+/** Confirmed UTXOs: Blockchair, then ZecBlock when Blockchair fails. */
+export async function fetchZecUtxos(address: string): Promise<ZecUtxo[]> {
+  try {
+    return await fetchBlockchairUtxos(address)
+  } catch (blockchairError) {
+    try {
+      return await fetchZecBlockUtxos(address)
+    } catch {
+      throw blockchairError
+    }
+  }
+}
+
+async function fetchZecBlockUtxos(address: string): Promise<ZecUtxo[]> {
+  const res = await fetch(`${ZECBLOCK_API}/addresses/${address}/utxos?limit=1000`, {
+    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000)
+  })
+  if (!res.ok) throw new Error(`ZecBlock ${res.status} fetching UTXOs`)
+  const json = await res.json() as {
+    data: { utxos: Array<{ txid: string; vout: number; valueZat: string; coinbase: boolean }> }
+  }
+  return json.data.utxos
+    .filter(u => !u.coinbase)   // consensus only lets coinbase outputs be shielded, never sent to a t-address
+    .map(u => ({ txid: u.txid, vout: u.vout, value: BigInt(u.valueZat) }))
+}
+
+async function fetchBlockchairUtxos(address: string): Promise<ZecUtxo[]> {
   const res = await fetch(`${ZCASH_API_BASE}/dashboards/address/${address}?limit=1000`, {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000)
   })
