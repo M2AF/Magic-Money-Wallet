@@ -489,3 +489,7 @@ download page. Play Store distribution is future work.
 ## License
 
 See [LICENSE](LICENSE).
+
+## Terms of Service
+
+By viewing, downloading, testing, or using this software or repository, you agree to the [Reciprocal Terms of Service and Content License Agreement](TERMS_OF_SERVICE.md).
