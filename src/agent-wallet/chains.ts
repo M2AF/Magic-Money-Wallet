@@ -46,7 +46,7 @@ export const STRICT_EVM = new Set([1, 143])
 const EVM_NAMES: Record<string, string> = {
   ethereum: 'Ethereum', arbitrum: 'Arbitrum', optimism: 'Optimism', base: 'Base', polygon: 'Polygon', avalanche: 'Avalanche C-Chain', blast: 'Blast',
   bsc: 'BNB Smart Chain', gnosis: 'Gnosis', monad: 'Monad', abstract: 'Abstract', apechain: 'ApeChain', robinhood: 'Robinhood Chain', arc: 'Arc',
-  ronin: 'Ronin', soneium: 'Soneium', worldchain: 'World Chain', zora: 'Zora', hyperevm: 'HyperEVM',
+  ronin: 'Ronin', soneium: 'Soneium', worldchain: 'World Chain', zora: 'Zora', hyperevm: 'HyperEVM', bittorrent: 'BitTorrent Chain',
 }
 
 export const AGENT_CHAINS: readonly AgentChain[] = Object.freeze([

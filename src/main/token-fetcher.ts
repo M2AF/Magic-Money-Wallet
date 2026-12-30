@@ -181,7 +181,7 @@ const NATIVE_CG: Record<string, string> = {
   robinhood: 'ethereum',   arc: 'usd-coin',
   polygon: 'polygon-ecosystem-token', avalanche: 'avalanche-2',
   gnosis: 'xdai',          apechain: 'apecoin',     ronin: 'ronin',
-  monad: 'monad',
+  monad: 'monad',          bittorrent: 'bittorrent',
   solana: 'solana',        cardano: 'cardano',
   tron: 'tron',
 }
@@ -192,7 +192,7 @@ const NATIVE_SYMBOL: Record<string, string> = {
   blast: 'ETH',     abstract: 'ETH',  soneium: 'ETH',  worldchain: 'ETH', zora: 'ETH',
   robinhood: 'ETH',  arc: 'USDC',
   polygon: 'POL',   avalanche: 'AVAX', gnosis: 'xDAI',
-  apechain: 'APE',  ronin: 'RON',     monad: 'MON',
+  apechain: 'APE',  ronin: 'RON',     monad: 'MON',    bittorrent: 'BTT',
   solana: 'SOL',    cardano: 'ADA',   tron: 'TRX',
 }
 
@@ -206,7 +206,7 @@ const DS_CHAIN: Record<string, string> = {
   tron: 'tron',             cardano: 'cardano',    arc: 'arc',
   // Robinhood was missing, so its tokens got no DexScreener price or image and
   // its native ETH row no chain icon (nativeChainLogo keys off this map too).
-  robinhood: 'robinhood',
+  robinhood: 'robinhood', bittorrent: 'bittorrent',
 }
 
 // DefiLlama Coins API chain slugs — free, no key. Used to backfill prices for

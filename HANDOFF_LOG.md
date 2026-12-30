@@ -429,3 +429,13 @@
 
 ### 2026-12-02T13:45-04:00 · claude · handoff · 15902e5 (main) dirty 2
 - Merge done; main pushed by owner as 15902e5.
+
+### 2026-12-21T20:24-04:00 · claude · claim · 479eb20 (main) dirty 50
+- scoped lease claude-magic-browser: Rust Magic Browser (new crate, isolated)
+- resources: checkout/c:/users/balla/desktop/chainlens/magic money wallet, native/magic-browser
+- until: 2026-12-21T23:24-04:00
+
+### 2026-12-21T20:48-04:00 · claude · handoff · 479eb20 (main) dirty 50
+- scoped lease: claude-magic-browser
+- Rust browser moved out to C:/Users/balla/Documents/Rust Browser; no wallet source changed
+- next: none for this repo

@@ -70,6 +70,7 @@ const CHAIN_META: Record<string, ChainMeta> = {
   worldchain: { name: 'WorldChain',   networks: 'L2 · Ethereum',              color: '#5A64C8', colorRgb: '90, 100, 200'   },
   zora:       { name: 'Zora',         networks: 'L2 · Ethereum',              color: '#2B5DF0', colorRgb: '43, 93, 240'    },
   hyperevm:   { name: 'HyperEVM',     networks: 'HyperLiquid L1',             color: '#00BF7D', colorRgb: '0, 191, 125'    },
+  bittorrent: { name: 'BitTorrent Chain', networks: 'BTTC · Mainnet',         color: '#6B4EFF', colorRgb: '107, 78, 255'   },
   solana:     { name: 'Solana',       networks: 'Mainnet',                    color: '#9945FF', colorRgb: '153, 69, 255'   },
   cardano:    { name: 'Cardano',      networks: 'Mainnet',                    color: '#2A7DEA', colorRgb: '42, 125, 234'   },
   bitcoin:    { name: 'Bitcoin',      networks: 'Mainnet',                    color: '#F7931A', colorRgb: '247, 147, 26'   },
@@ -92,7 +93,7 @@ const TESTNET_NETWORKS: Record<string, string> = {
   blast: 'Blast Sepolia',          gnosis: 'Chiado · Testnet',     monad: 'Monad Testnet',
   abstract: 'Abstract Testnet',    apechain: 'Curtis · Testnet',   robinhood: 'Robinhood Testnet', ronin: 'Saigon · Testnet',
   soneium: 'Minato · Testnet',     worldchain: 'World Chain Sepolia', zora: 'Zora Sepolia',
-  hyperevm: 'HyperEVM Testnet',    solana: 'Devnet',               cardano: 'Preprod · Testnet',
+  hyperevm: 'HyperEVM Testnet',    bittorrent: 'Donau · Testnet',  solana: 'Devnet',               cardano: 'Preprod · Testnet',
   bitcoin: 'Testnet3',             'bitcoin-testnet4': 'Testnet4', tron: 'Shasta · Testnet',
   midnight: 'Preprod · Testnet',
 }

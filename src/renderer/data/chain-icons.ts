@@ -13,6 +13,7 @@ import arc from '../assets/chains/arc.webp'
 import avalanche from '../assets/chains/avalanche.webp'
 import base from '../assets/chains/base.webp'
 import bitcoin from '../assets/chains/bitcoin.webp'
+import bittorrent from '../assets/chains/bittorrent.webp'
 import blast from '../assets/chains/blast.webp'
 import cardano from '../assets/chains/cardano.webp'
 import dogecoin from '../assets/chains/dogecoin.webp'
@@ -35,7 +36,7 @@ import zcash from '../assets/chains/zcash.webp'
 import zora from '../assets/chains/zora.webp'
 
 export const CHAIN_ICONS: Record<string, string> = {
-  abstract, apechain, arbitrum, arc, avalanche, base, bitcoin, blast, cardano,
+  abstract, apechain, arbitrum, arc, avalanche, base, bitcoin, bittorrent, blast, cardano,
   dogecoin, ethereum, gnosis, hyperevm, midnight, monad, monero, optimism,
   polkadot, polygon, robinhood, ronin, solana, soneium, tron, worldchain,
   zcash, zora,

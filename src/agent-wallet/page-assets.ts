@@ -11,6 +11,7 @@ import arc from '../renderer/assets/chains/arc.webp'
 import avalanche from '../renderer/assets/chains/avalanche.webp'
 import base from '../renderer/assets/chains/base.webp'
 import bitcoin from '../renderer/assets/chains/bitcoin.webp'
+import bittorrent from '../renderer/assets/chains/bittorrent.webp'
 import cardano from '../renderer/assets/chains/cardano.webp'
 import dogecoin from '../renderer/assets/chains/dogecoin.webp'
 import ethereum from '../renderer/assets/chains/ethereum.webp'
@@ -31,6 +32,6 @@ import zora from '../renderer/assets/chains/zora.webp'
 export const LOGO_MARK: string = logoMark
 /** Agent chain id → icon. Chains without one (BNB Smart Chain) get a lettered badge. */
 export const CHAIN_ICONS: Readonly<Record<string, string>> = Object.freeze({
-  apechain, arbitrum, arc, avalanche, base, bitcoin, cardano, dogecoin, ethereum, gnosis, hyperevm,
+  apechain, arbitrum, arc, avalanche, base, bitcoin, bittorrent, cardano, dogecoin, ethereum, gnosis, hyperevm,
   monad, optimism, polkadot, polygon, robinhood, ronin, solana, soneium, tron, worldchain, zora,
 })

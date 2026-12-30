@@ -849,7 +849,7 @@ const ALL_CHAINS = [
   'cardano', 'solana', 'bitcoin', 'polkadot', 'tron', 'dogecoin',
   'ethereum', 'arbitrum', 'optimism', 'base', 'polygon', 'avalanche',
   'blast', 'gnosis', 'monad', 'abstract', 'apechain', 'robinhood', 'arc', 'ronin',
-  'soneium', 'worldchain', 'zora', 'hyperevm'
+  'soneium', 'worldchain', 'zora', 'hyperevm', 'bittorrent'
 ]
 
 // EVM chains a token/NFT can be imported on by contract address — derived from
@@ -868,7 +868,7 @@ const TESTNET_CHAINS = [
   'cardano', 'solana', 'bitcoin', 'bitcoin-testnet4', 'tron', 'midnight',
   'ethereum', 'arbitrum', 'optimism', 'base', 'polygon', 'avalanche',
   'blast', 'gnosis', 'monad', 'abstract', 'apechain', 'robinhood', 'ronin',
-  'soneium', 'worldchain', 'zora', 'hyperevm'
+  'soneium', 'worldchain', 'zora', 'hyperevm', 'bittorrent'
 ]
 
 // Privacy Mode: ONLY the privacy-focused chains (mirrors PRIVACY_CHAINS in

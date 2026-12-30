@@ -25,7 +25,7 @@ const SLUGS = {
   polygon: 'polygon', avalanche: 'avalanche', blast: 'blast', gnosis: 'gnosis',
   monad: 'monad', abstract: 'abstract', apechain: 'apechain', robinhood: 'robinhood', arc: 'arc',
   ronin: 'ronin', soneium: 'soneium', worldchain: 'world-chain', zora: 'zora',
-  hyperevm: 'hyperevm', solana: 'solana', cardano: 'cardano', bitcoin: 'bitcoin',
+  hyperevm: 'hyperevm', bittorrent: 'bittorrent', solana: 'solana', cardano: 'cardano', bitcoin: 'bitcoin',
   polkadot: 'polkadot', tron: 'tron', dogecoin: 'doge', monero: 'monero', zcash: 'zcash',
   // Not on DefiLlama — rasterized from the vendored brand SVG below.
   midnight: null

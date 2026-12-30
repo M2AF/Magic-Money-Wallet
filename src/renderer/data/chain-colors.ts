@@ -17,6 +17,7 @@ export const CHAIN_COLORS: Record<string, ChainColor> = {
   base:       { hex: '#0052FF', rgb: '0, 82, 255'    },
   bitcoin:    { hex: '#F7931A', rgb: '247, 147, 26'  },
   'bitcoin-testnet4': { hex: '#F7931A', rgb: '247, 147, 26' },
+  bittorrent: { hex: '#6B4EFF', rgb: '107, 78, 255'  },
   blast:      { hex: '#FCFC03', rgb: '252, 252, 3'   },
   cardano:    { hex: '#2A7DEA', rgb: '42, 125, 234'  },
   ethereum:   { hex: '#627EEA', rgb: '98, 126, 234'  },

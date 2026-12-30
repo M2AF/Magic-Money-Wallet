@@ -288,6 +288,19 @@ export const EVM_CHAINS: ChainDef[] = [
     color: '#00BF7D',
     colorRgb: '0, 191, 125',
     blockscoutUrl: 'https://purrsec.com'
+  },
+  {
+    id: 'bittorrent',
+    name: 'BitTorrent Chain',
+    type: 'evm',
+    // Verified 2026-12-17: rpc.bt.io answers 0xc7 (199).
+    chainId: 199,
+    nativeSymbol: 'BTT',
+    coingeckoId: 'bittorrent',
+    rpcUrl: () => 'https://rpc.bt.io',
+    explorerTx: 'https://bttcscan.com/tx',
+    color: '#6B4EFF',
+    colorRgb: '107, 78, 255'
   }
 ]
 
@@ -411,6 +424,8 @@ export const PUBLIC_RPCS: Record<string, string[]> = {
   zora:       ['https://rpc.zora.energy', 'https://zora.rpc.thirdweb.com'],
   // hyperevm's primary (rpc.hyperliquid.xyz/evm) is already public; 1rpc is a backup.
   hyperevm:   ['https://public.1rpc.io/hyperliquid'],
+  // Verified 2026-12-17: all answer 0xc7 (199). Primary rpc.bt.io is in EVM_CHAINS.
+  bittorrent: ['https://bttc.trongrid.io', 'https://bittorrent.drpc.org', 'https://199.rpc.thirdweb.com'],
   // Monad is handled separately via MONAD_RPCS (rotation) in the hot read/send paths.
 }
 
@@ -648,6 +663,14 @@ export const TESTNET_EVM_CHAINS: ChainDef[] = [
     rpcUrl: () => 'https://rpc.hyperliquid-testnet.xyz/evm',
     explorerTx: 'https://testnet.purrsec.com/tx',
     color: '#00BF7D', colorRgb: '0, 191, 125'
+  },
+  {
+    // Verified 2026-12-17: pre-rpc.bt.io answers 0x405 (1029, Donau testnet).
+    id: 'bittorrent', name: 'BitTorrent Chain Donau', type: 'evm', chainId: 1029,
+    nativeSymbol: 'BTT', coingeckoId: 'bittorrent',
+    rpcUrl: () => 'https://pre-rpc.bt.io',
+    explorerTx: 'https://testnet.bttcscan.com/tx',
+    color: '#6B4EFF', colorRgb: '107, 78, 255'
   }
 ]
 
@@ -730,6 +753,7 @@ export const TESTNET_PUBLIC_RPCS: Record<string, string[]> = {
   worldchain: ['https://worldchain-sepolia.g.alchemy.com/public'],
   zora:       ['https://sepolia.rpc.zora.energy'],
   hyperevm:   ['https://rpc.hyperliquid-testnet.xyz/evm'],
+  bittorrent: ['https://pre-rpc.bt.io'],
 }
 
 export const TESTNET_SOLANA_RPCS: string[] = [

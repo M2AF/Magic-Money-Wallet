@@ -25,6 +25,7 @@ import {
   base,
   polygon,
   avalanche,
+  bitTorrent,
   blast,
   bsc,
   gnosis,
@@ -172,7 +173,8 @@ export const EVM_CHAINS: Record<string, EvmChainEntry> = {
   soneium:    { chain: soneium,       rpcUrl: () => 'https://rpc.soneium.org',                                      explorer: 'https://soneium.blockscout.com/tx',                     nativeSymbol: 'ETH'  },
   worldchain: { chain: worldchain,    rpcUrl: () => 'https://worldchain-mainnet.g.alchemy.com/public',              explorer: 'https://worldchain-mainnet.explorer.alchemy.com/tx',    nativeSymbol: 'ETH'  },
   zora:       { chain: zora,          rpcUrl: () => 'https://rpc.zora.energy',                                      explorer: 'https://explorer.zora.energy/tx',                       nativeSymbol: 'ETH'  },
-  hyperevm:   { chain: hyperEvm,      rpcUrl: () => 'https://rpc.hyperliquid.xyz/evm',                              explorer: 'https://purrsec.com/tx',                                nativeSymbol: 'HYPE' }
+  hyperevm:   { chain: hyperEvm,      rpcUrl: () => 'https://rpc.hyperliquid.xyz/evm',                              explorer: 'https://purrsec.com/tx',                                nativeSymbol: 'HYPE' },
+  bittorrent: { chain: bitTorrent,    rpcUrl: () => 'https://rpc.bt.io',                                            explorer: 'https://bttcscan.com/tx',                               nativeSymbol: 'BTT'  }
 }
 
 // ─── Testnet Mode sender entries (same string ids as mainnet) ─────────────────
@@ -186,6 +188,8 @@ const roninSaigon = defineChain({ id: 2021, name: 'Ronin Saigon', nativeCurrency
 const soneiumMinato = defineChain({ id: 1946, name: 'Soneium Minato', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['https://rpc.minato.soneium.org'] } }, testnet: true })
 const worldchainSepolia = defineChain({ id: 4801, name: 'World Chain Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['https://worldchain-sepolia.g.alchemy.com/public'] } }, testnet: true })
 const hyperEvmTestnet = defineChain({ id: 998, name: 'HyperEVM Testnet', nativeCurrency: { name: 'Hyperliquid', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: ['https://rpc.hyperliquid-testnet.xyz/evm'] } }, testnet: true })
+// viem's bitTorrentTestnet is chainId 1028 (legacy); live Donau testnet is 1029 (0x405).
+const bitTorrentDonau = defineChain({ id: 1029, name: 'BitTorrent Chain Donau', nativeCurrency: { name: 'BitTorrent', symbol: 'BTT', decimals: 18 }, rpcUrls: { default: { http: ['https://pre-rpc.bt.io'] } }, testnet: true })
 
 export const TESTNET_EVM_SENDERS: Record<string, EvmChainEntry> = {
   ethereum:   { chain: sepolia,           rpcUrl: cfg => alchemyRpcUrl('eth-sepolia', cfg),        explorer: 'https://sepolia.etherscan.io/tx',                       nativeSymbol: 'ETH'  },
@@ -204,7 +208,8 @@ export const TESTNET_EVM_SENDERS: Record<string, EvmChainEntry> = {
   soneium:    { chain: soneiumMinato,     rpcUrl: () => 'https://rpc.minato.soneium.org',          explorer: 'https://soneium-minato.blockscout.com/tx',              nativeSymbol: 'ETH'  },
   worldchain: { chain: worldchainSepolia, rpcUrl: () => 'https://worldchain-sepolia.g.alchemy.com/public', explorer: 'https://worldchain-sepolia.explorer.alchemy.com/tx', nativeSymbol: 'ETH' },
   zora:       { chain: zoraSepolia,       rpcUrl: () => 'https://sepolia.rpc.zora.energy',         explorer: 'https://sepolia.explorer.zora.energy/tx',               nativeSymbol: 'ETH'  },
-  hyperevm:   { chain: hyperEvmTestnet,   rpcUrl: () => 'https://rpc.hyperliquid-testnet.xyz/evm', explorer: 'https://testnet.purrsec.com/tx',                        nativeSymbol: 'HYPE' }
+  hyperevm:   { chain: hyperEvmTestnet,   rpcUrl: () => 'https://rpc.hyperliquid-testnet.xyz/evm', explorer: 'https://testnet.purrsec.com/tx',                        nativeSymbol: 'HYPE' },
+  bittorrent: { chain: bitTorrentDonau,   rpcUrl: () => 'https://pre-rpc.bt.io',                   explorer: 'https://testnet.bttcscan.com/tx',                       nativeSymbol: 'BTT'  }
 }
 
 // User-added networks (config.customChains) get a sender entry built on the fly,
@@ -382,7 +387,7 @@ function getCoingeckoId(chainId: string): string {
     robinhood: 'ethereum', arc: 'usd-coin',
     polygon: 'matic-network', avalanche: 'avalanche-2', gnosis: 'xdai',
     monad: 'monad-token', apechain: 'apecoin', ronin: 'ronin',
-    worldchain: 'ethereum', hyperevm: 'hyperliquid'
+    worldchain: 'ethereum', hyperevm: 'hyperliquid', bittorrent: 'bittorrent'
   }
   return map[chainId] ?? 'ethereum'
 }

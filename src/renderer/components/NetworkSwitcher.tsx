@@ -35,6 +35,7 @@ const MAINNET_EVM_CHAINS: EvmChainOption[] = [
   { chainId: 7777777, id: 'zora', name: 'Zora', color: '#2B5DF0' },
   // 999 is HyperEVM MAINNET (eth_chainId returns 0x3e7); 998 is its testnet.
   { chainId: 999, id: 'hyperevm', name: 'HyperEVM', color: '#00BF7D' },
+  { chainId: 199, id: 'bittorrent', name: 'BitTorrent Chain', color: '#6B4EFF' },
 ]
 
 const TESTNET_EVM_CHAINS: EvmChainOption[] = [
@@ -55,6 +56,7 @@ const TESTNET_EVM_CHAINS: EvmChainOption[] = [
   { chainId: 4801, id: 'worldchain', name: 'World Chain Sepolia', color: '#1A1B1F' },
   { chainId: 999999999, id: 'zora', name: 'Zora Sepolia', color: '#2B5DF0' },
   { chainId: 998, id: 'hyperevm', name: 'HyperEVM Testnet', color: '#00BF7D' },
+  { chainId: 1029, id: 'bittorrent', name: 'BitTorrent Chain Donau', color: '#6B4EFF' },
 ]
 
 // Ticker-style labels for the compact pill (Android browser tab row) — the
@@ -64,7 +66,7 @@ const SHORT_LABELS: Record<string, string> = {
   ethereum: 'ETH', arbitrum: 'ARB', optimism: 'OP', base: 'BASE',
   polygon: 'POL', avalanche: 'AVAX', blast: 'BLAST', gnosis: 'GNO',
   monad: 'MON', abstract: 'ABS', apechain: 'APE', robinhood: 'RHC', arc: 'ARC', ronin: 'RON',
-  soneium: 'SONE', worldchain: 'WLD', zora: 'ZORA', hyperevm: 'HYPE',
+  soneium: 'SONE', worldchain: 'WLD', zora: 'ZORA', hyperevm: 'HYPE', bittorrent: 'BTT',
 }
 
 function fallbackChains(chainId: number): EvmChainOption[] {

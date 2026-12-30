@@ -62,7 +62,7 @@ function getChainLabel(chainId: string, symbol: string): string {
     base: 'Base', polygon: 'Polygon', avalanche: 'Avalanche',
     blast: 'Blast', gnosis: 'Gnosis', monad: 'Monad', abstract: 'Abstract',
     apechain: 'ApeChain', robinhood: 'Robinhood', arc: 'Arc', ronin: 'Ronin', soneium: 'Soneium',
-    worldchain: 'WorldChain', zora: 'Zora', hyperevm: 'HyperEVM',
+    worldchain: 'WorldChain', zora: 'Zora', hyperevm: 'HyperEVM', bittorrent: 'BitTorrent Chain',
     solana: 'Solana', cardano: 'Cardano', tron: 'Tron', dogecoin: 'Dogecoin',
     monero: 'Monero', zcash: 'Zcash', midnight: 'Midnight'
   }
